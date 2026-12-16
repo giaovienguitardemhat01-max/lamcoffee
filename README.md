@@ -2,7 +2,7 @@
 
 Bản demo tĩnh của Web App thẻ thành viên trả trước LAM COFFEE: đúng giao diện thật, máy chủ được giả lập trong trình duyệt, dữ liệu lưu trên trình duyệt của máy đang dùng. **Không giao dịch tiền thật, không gửi SMS thật.**
 
-- Đăng nhập: số `0901230128` (khách, 350.000 đ), `0901000002` (quầy), `0901000001` (chủ quán). Mã OTP hiện ngay trên màn hình.
+- Vào thử: chọn vai trò Khách / Quầy / Chủ quán ngay trên màn hình đầu, không cần mã OTP.
 - Thanh "Vào nhanh" ở trên cùng để đổi vai trò trên cùng một máy.
 
 Deploy Vercel: Import repo này, Framework Preset = Other, bấm Deploy (không cần build).
