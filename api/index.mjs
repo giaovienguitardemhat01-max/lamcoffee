@@ -58133,7 +58133,7 @@ var require_canvas = __commonJS({
 var require_browser = __commonJS({
   "node_modules/qrcode/lib/browser.js"(exports) {
     var canPromise = require_can_promise();
-    var QRCode3 = require_qrcode();
+    var QRCode4 = require_qrcode();
     var CanvasRenderer = require_canvas();
     var SvgRenderer = require_svg_tag();
     function renderCanvas(renderFunc, canvas, text, opts, cb) {
@@ -58176,7 +58176,7 @@ var require_browser = __commonJS({
         }
         return new Promise(function(resolve, reject) {
           try {
-            const data = QRCode3.create(text, opts);
+            const data = QRCode4.create(text, opts);
             resolve(renderFunc(data, canvas, opts));
           } catch (e) {
             reject(e);
@@ -58184,13 +58184,13 @@ var require_browser = __commonJS({
         });
       }
       try {
-        const data = QRCode3.create(text, opts);
+        const data = QRCode4.create(text, opts);
         cb(null, renderFunc(data, canvas, opts));
       } catch (e) {
         cb(e);
       }
     }
-    exports.create = QRCode3.create;
+    exports.create = QRCode4.create;
     exports.toCanvas = renderCanvas.bind(null, CanvasRenderer.render);
     exports.toDataURL = renderCanvas.bind(null, CanvasRenderer.renderToDataURL);
     exports.toString = renderCanvas.bind(null, function(data, _, opts) {
@@ -58203,7 +58203,7 @@ var require_browser = __commonJS({
 var require_server2 = __commonJS({
   "node_modules/qrcode/lib/server.js"(exports) {
     var canPromise = require_can_promise();
-    var QRCode3 = require_qrcode();
+    var QRCode4 = require_qrcode();
     var PngRenderer = require_png2();
     var Utf8Renderer = require_utf8();
     var TerminalRenderer = require_terminal2();
@@ -58260,7 +58260,7 @@ var require_server2 = __commonJS({
       if (!params.cb) {
         return new Promise(function(resolve, reject) {
           try {
-            const data = QRCode3.create(text, params.opts);
+            const data = QRCode4.create(text, params.opts);
             return renderFunc(data, params.opts, function(err, data2) {
               return err ? reject(err) : resolve(data2);
             });
@@ -58270,13 +58270,13 @@ var require_server2 = __commonJS({
         });
       }
       try {
-        const data = QRCode3.create(text, params.opts);
+        const data = QRCode4.create(text, params.opts);
         return renderFunc(data, params.opts, params.cb);
       } catch (e) {
         params.cb(e);
       }
     }
-    exports.create = QRCode3.create;
+    exports.create = QRCode4.create;
     exports.toCanvas = require_browser().toCanvas;
     exports.toString = function toString(text, opts, cb) {
       const params = checkParams(text, opts, cb);
@@ -60322,6 +60322,79 @@ function parseAmount(v) {
   return n;
 }
 
+// src/server/services/bank.ts
+var import_qrcode = __toESM(require_lib4(), 1);
+import { randomInt as randomInt2 } from "node:crypto";
+var BANKS = [
+  { bin: "970436", code: "VCB", name: "Vietcombank" },
+  { bin: "970415", code: "ICB", name: "VietinBank" },
+  { bin: "970418", code: "BIDV", name: "BIDV" },
+  { bin: "970405", code: "VBA", name: "Agribank" },
+  { bin: "970407", code: "TCB", name: "Techcombank" },
+  { bin: "970422", code: "MB", name: "MB Bank" },
+  { bin: "970416", code: "ACB", name: "ACB" },
+  { bin: "970432", code: "VPB", name: "VPBank" },
+  { bin: "970423", code: "TPB", name: "TPBank" },
+  { bin: "970403", code: "STB", name: "Sacombank" },
+  { bin: "970441", code: "VIB", name: "VIB" },
+  { bin: "970443", code: "SHB", name: "SHB" },
+  { bin: "970437", code: "HDB", name: "HDBank" },
+  { bin: "970448", code: "OCB", name: "OCB" },
+  { bin: "970426", code: "MSB", name: "MSB" },
+  { bin: "970440", code: "SEAB", name: "SeABank" },
+  { bin: "970431", code: "EIB", name: "Eximbank" },
+  { bin: "970449", code: "LPB", name: "LPBank" }
+];
+function bankOf(s) {
+  if (!s.bank_bin || !s.bank_account) return null;
+  const b = BANKS.find((x) => x.bin === s.bank_bin);
+  return { bank_bin: s.bank_bin, bank_account: s.bank_account, bank_holder: s.bank_holder || "", bank_name: b?.name || s.bank_bin };
+}
+function validateBank(body2) {
+  const bin = typeof body2.bank_bin === "string" ? body2.bank_bin.trim() : "";
+  const acct = typeof body2.bank_account === "string" ? body2.bank_account.replace(/\s/g, "") : "";
+  const holder = typeof body2.bank_holder === "string" ? body2.bank_holder.trim().toUpperCase().replace(/\s+/g, " ") : "";
+  if (!bin && !acct) return { bank_bin: null, bank_account: null, bank_holder: null };
+  if (!BANKS.some((b) => b.bin === bin)) throw new AppError("VALIDATION", "Ch\u1ECDn ng\xE2n h\xE0ng nh\u1EADn ti\u1EC1n.");
+  if (!/^[0-9A-Za-z]{4,19}$/.test(acct)) throw new AppError("VALIDATION", "S\u1ED1 t\xE0i kho\u1EA3n kh\xF4ng h\u1EE3p l\u1EC7 (4\u201319 ch\u1EEF s\u1ED1).");
+  if (!holder || holder.length > 50) throw new AppError("VALIDATION", "Nh\u1EADp t\xEAn ch\u1EE7 t\xE0i kho\u1EA3n (kh\xF4ng d\u1EA5u, t\u1ED1i \u0111a 50 k\xFD t\u1EF1).");
+  return { bank_bin: bin, bank_account: acct, bank_holder: holder };
+}
+function newRef() {
+  const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  return "NAP" + Array.from({ length: 6 }, () => A[randomInt2(A.length)]).join("");
+}
+var transferMemo = (ref) => `LAM ${ref}`;
+var tlv = (id, v) => id + String(v.length).padStart(2, "0") + v;
+function crc16(s) {
+  let crc = 65535;
+  for (const ch of Buffer.from(s, "utf8")) {
+    crc ^= ch << 8;
+    for (let i = 0; i < 8; i++) crc = crc & 32768 ? (crc << 1 ^ 4129) & 65535 : crc << 1 & 65535;
+  }
+  return crc.toString(16).toUpperCase().padStart(4, "0");
+}
+function vietQrPayload(bin, account, amount, memo) {
+  const merchant = tlv("00", "A000000727") + tlv("01", tlv("00", bin) + tlv("01", account)) + tlv("02", "QRIBFTTA");
+  const body2 = tlv("00", "01") + tlv("01", amount ? "12" : "11") + tlv("38", merchant) + tlv("53", "704") + (amount ? tlv("54", String(amount)) : "") + tlv("58", "VN") + (memo ? tlv("62", tlv("08", memo)) : "") + "6304";
+  return body2 + crc16(body2);
+}
+async function transferQr(s, amount, ref) {
+  const b = bankOf(s);
+  if (!b) return null;
+  const memo = transferMemo(ref);
+  const payload = vietQrPayload(b.bank_bin, b.bank_account, amount, memo);
+  const svg = await import_qrcode.default.toString(payload, { type: "svg", errorCorrectionLevel: "M", margin: 2, color: { dark: "#302018", light: "#ffffff" } });
+  return { ...b, amount, memo, ref, payload, svg };
+}
+async function staticBankQr(s, memo) {
+  const b = bankOf(s);
+  if (!b) return null;
+  const payload = vietQrPayload(b.bank_bin, b.bank_account, null, memo);
+  const svg = await import_qrcode.default.toString(payload, { type: "svg", errorCorrectionLevel: "M", margin: 2, color: { dark: "#302018", light: "#ffffff" } });
+  return { ...b, memo, payload, svg };
+}
+
 // src/server/services/customer.ts
 async function myWallet(ctx, userId) {
   const r = await ctx.db.query(
@@ -60352,7 +60425,7 @@ async function getMe(ctx, actor, csrf, authMethod = "otp") {
     roles,
     active_role: actor.role,
     permissions: actor.role === "customer" ? [] : permissions,
-    store: { name: store.name, support_phone: store.settings.support_phone, bonus_percent: store.settings.bonus_percent, bonus_min_topup: store.settings.bonus_min_topup, self_pay_enabled: store.settings.self_pay_enabled, self_pay_max: store.settings.self_pay_max ?? store.settings.debit_max, topup_min: store.settings.topup_min, topup_max: store.settings.topup_max, topup_presets: presetsOf(store.settings), tiers: tiersOf(store.settings) },
+    store: { name: store.name, support_phone: store.settings.support_phone, bonus_percent: store.settings.bonus_percent, bonus_min_topup: store.settings.bonus_min_topup, self_pay_enabled: store.settings.self_pay_enabled, self_pay_max: store.settings.self_pay_max ?? store.settings.debit_max, topup_min: store.settings.topup_min, topup_max: store.settings.topup_max, topup_presets: presetsOf(store.settings), tiers: tiersOf(store.settings), bank_transfer: !!bankOf(store.settings) },
     csrf_token: csrf
   };
 }
@@ -60371,7 +60444,7 @@ async function getWallet(ctx, actor) {
     `SELECT id, code, kind, amount, balance_after, created_at, note FROM transactions WHERE wallet_id=$1 ORDER BY created_at DESC LIMIT 5`,
     [w.id]
   );
-  const pend = await ctx.db.query(`SELECT id, amount, created_at, expires_at FROM topup_requests WHERE wallet_id=$1 AND status='pending' ORDER BY created_at DESC`, [w.id]);
+  const pend = await ctx.db.query(`SELECT id, amount, method, ref, created_at, expires_at FROM topup_requests WHERE wallet_id=$1 AND status='pending' ORDER BY created_at DESC`, [w.id]);
   return { balance: w.balance, card: { code: w.public_code, status: w.card_status }, recent: tx.rows, pending_topups: pend.rows };
 }
 async function myTransactions(ctx, actor, q) {
@@ -60402,12 +60475,25 @@ async function createTopupRequest(ctx, actor, body2) {
   await expireStaleRequests(ctx, w.id);
   const cnt = await ctx.db.query(`SELECT count(*)::int AS n FROM topup_requests WHERE wallet_id=$1 AND status='pending'`, [w.id]);
   if (cnt.rows[0].n >= 3) throw new AppError("RATE_LIMITED", "B\u1EA1n \u0111ang c\xF3 3 y\xEAu c\u1EA7u ch\u1EDD x\xE1c nh\u1EADn. Vui l\xF2ng h\u1EE7y b\u1EDBt.");
+  const method = body2.method === "bank_qr" ? "bank_qr" : "counter";
+  if (method === "bank_qr" && !bankOf(settings)) throw new AppError("NOT_CONFIGURED", "Qu\xE1n ch\u01B0a c\xE0i t\xE0i kho\u1EA3n nh\u1EADn chuy\u1EC3n kho\u1EA3n. Vui l\xF2ng n\u1EA1p t\u1EA1i qu\u1EA7y.");
+  const ref = newRef();
   const r = await ctx.db.query(
-    `INSERT INTO topup_requests(wallet_id, amount, expires_at) VALUES ($1,$2, now() + interval '24 hours') RETURNING id, amount, status, created_at, expires_at`,
-    [w.id, amount]
+    `INSERT INTO topup_requests(wallet_id, amount, method, ref, expires_at) VALUES ($1,$2,$3,$4, now() + interval '24 hours') RETURNING id, amount, method, ref, status, created_at, expires_at`,
+    [w.id, amount, method, ref]
   );
   await audit(ctx.db, { storeId: ctx.storeId, actorUserId: actor.userId, action: "topup_request.created", targetType: "topup_request", targetId: r.rows[0].id, metadata: { amount }, requestId: actor.requestId });
-  return { ...r.rows[0], card_code: w.public_code };
+  const transfer = method === "bank_qr" ? await transferQr(settings, amount, ref) : null;
+  return { ...r.rows[0], card_code: w.public_code, transfer };
+}
+async function topupTransferQr(ctx, actor, id) {
+  const w = await myWallet(ctx, actor.userId);
+  const r = await ctx.db.query(`SELECT amount, ref FROM topup_requests WHERE id::text=$1 AND wallet_id=$2 AND status='pending' AND expires_at > now()`, [id, w.id]);
+  if (!r.rows[0]) throw new AppError("REQUEST_NOT_PENDING");
+  const { settings } = await getStore(ctx.db, ctx.storeId);
+  const t = await transferQr(settings, Number(r.rows[0].amount), r.rows[0].ref);
+  if (!t) throw new AppError("NOT_CONFIGURED", "Qu\xE1n ch\u01B0a c\xE0i t\xE0i kho\u1EA3n nh\u1EADn chuy\u1EC3n kho\u1EA3n.");
+  return t;
 }
 async function cancelTopupRequest(ctx, actor, id) {
   const w = await myWallet(ctx, actor.userId);
@@ -60415,9 +60501,16 @@ async function cancelTopupRequest(ctx, actor, id) {
   if (!r.rows[0]) throw new AppError("REQUEST_NOT_PENDING");
   return { ok: true };
 }
+async function myBankQr(ctx, actor) {
+  const w = await myWallet(ctx, actor.userId);
+  const { settings } = await getStore(ctx.db, ctx.storeId);
+  const q = await staticBankQr(settings, `LAM ${w.public_code}`);
+  if (!q) throw new AppError("NOT_CONFIGURED", "Qu\xE1n ch\u01B0a c\xE0i t\xE0i kho\u1EA3n nh\u1EADn chuy\u1EC3n kho\u1EA3n.");
+  return q;
+}
 
 // src/server/services/qr.ts
-var import_qrcode = __toESM(require_lib4(), 1);
+var import_qrcode2 = __toESM(require_lib4(), 1);
 var QR_PREFIX = "LAM1.";
 async function currentCard(ctx, userId) {
   const r = await ctx.db.query(
@@ -60443,7 +60536,7 @@ async function issueQr(ctx, userId) {
   const id = ins.rows[0].id;
   await ctx.db.query("UPDATE qr_sessions SET short_code_hash=$2 WHERE id=$1", [id, sha256(id + ":" + short)]);
   const payload = QR_PREFIX + token;
-  const svg = await import_qrcode.default.toString(payload, { type: "svg", errorCorrectionLevel: "M", margin: 2, color: { dark: "#000000", light: "#ffffff" } });
+  const svg = await import_qrcode2.default.toString(payload, { type: "svg", errorCorrectionLevel: "M", margin: 2, color: { dark: "#000000", light: "#ffffff" } });
   return { id, payload, svg, short_code: short, card_code: card.public_code, expires_at: ins.rows[0].expires_at, ttl: ctx.cfg.qrTtlSeconds };
 }
 async function qrStatus(ctx, userId, qrId) {
@@ -60459,7 +60552,7 @@ async function qrStatus(ctx, userId, qrId) {
 }
 
 // src/server/services/selfpay.ts
-var import_qrcode2 = __toESM(require_lib4(), 1);
+var import_qrcode3 = __toESM(require_lib4(), 1);
 async function selfPay(ctx, actor, idemKey, body2) {
   const key = validateIdempotencyKey(idemKey);
   const amount = parseAmount(body2.amount);
@@ -60524,7 +60617,7 @@ async function storeQr(ctx, actor) {
   if (actor.role !== "owner") throw new AppError("FORBIDDEN");
   const store = await getStore(ctx.db, ctx.storeId);
   const url = `${ctx.cfg.publicUrl}/pay`;
-  const svg = await import_qrcode2.default.toString(url, { type: "svg", errorCorrectionLevel: "Q", margin: 2, color: { dark: "#302018", light: "#ffffff" } });
+  const svg = await import_qrcode3.default.toString(url, { type: "svg", errorCorrectionLevel: "Q", margin: 2, color: { dark: "#302018", light: "#ffffff" } });
   return { url, svg, store_name: store.name, enabled: store.settings.self_pay_enabled };
 }
 
@@ -60550,6 +60643,8 @@ function registerCustomerRoutes(app, ctx) {
     return reply.status(r.replayed ? 200 : 201).send(r);
   });
   app.post("/api/me/topup-requests", async (req) => createTopupRequest(ctx, need(req), body(req)));
+  app.get("/api/me/bank-qr", async (req) => myBankQr(ctx, need(req)));
+  app.get("/api/me/topup-requests/:id/qr", async (req) => topupTransferQr(ctx, need(req), req.params.id));
   app.post("/api/me/topup-requests/:id/cancel", async (req) => {
     const id = req.params.id;
     if (!/^[0-9a-f-]{36}$/.test(id)) throw new AppError("NOT_FOUND");
@@ -60837,6 +60932,18 @@ async function createMemberAtCounter(ctx, actor, body2) {
   });
   return checkoutView(ctx, actor, checkoutId);
 }
+async function pendingTopups(ctx, actor) {
+  requirePerm(actor, "pos.topup");
+  const r = await ctx.db.query(
+    `SELECT r.id, r.amount, r.method, r.ref, r.created_at, r.expires_at, c.public_code AS card_code, u.display_name,
+            (SELECT subject FROM auth_identities WHERE user_id=u.id AND provider='phone') AS phone
+     FROM topup_requests r JOIN wallets w ON w.id=r.wallet_id JOIN users u ON u.id=w.user_id
+     JOIN cards c ON c.wallet_id=w.id AND c.status IN ('active','locked')
+     WHERE w.store_id=$1 AND r.status='pending' AND r.expires_at > now() ORDER BY r.created_at DESC LIMIT 30`,
+    [ctx.storeId]
+  );
+  return { items: r.rows.map(({ phone, ...x }) => ({ ...x, phone_masked: maskPhone(phone), memo: x.ref ? `LAM ${x.ref}` : null })) };
+}
 
 // src/server/routes/pos.ts
 function registerPosRoutes(app, ctx) {
@@ -60845,6 +60952,7 @@ function registerPosRoutes(app, ctx) {
     const b = body(req);
     return lookupCard(ctx, need(req), b.card_code, b.short_code);
   });
+  app.get("/api/pos/topup-requests", async (req) => pendingTopups(ctx, need(req)));
   app.get("/api/pos/self-payments", async (req) => recentSelfPayments(ctx, need(req)));
   app.post("/api/pos/members", async (req) => createMemberAtCounter(ctx, need(req), body(req)));
   app.get("/api/pos/checkouts/:id", async (req) => {
@@ -61337,6 +61445,8 @@ async function getSettings(ctx, actor) {
     name: s.name,
     timezone: s.timezone,
     settings: { ...s.settings, topup_presets: presetsOf(s.settings), tiers: tiersOf(s.settings), missions: missionsOf(s.settings).map((m) => ({ ...m, ...missionText(m) })) },
+    banks: BANKS,
+    bank: bankOf(s.settings),
     policies: { online_topup: "phase2", promotions: "pending_approval", expiry: "pending_approval", cash_refund: "pending_approval" }
   };
 }
@@ -61370,6 +61480,7 @@ async function updateSettings(ctx, actor, body2) {
     self_pay_enabled: "self_pay_enabled" in body2 ? body2.self_pay_enabled === true || body2.self_pay_enabled === "true" : s.settings.self_pay_enabled,
     self_pay_max: "self_pay_max" in body2 ? lim(body2.self_pay_max) : s.settings.self_pay_max,
     topup_presets: "topup_presets" in body2 ? presets(body2.topup_presets) : s.settings.topup_presets,
+    ..."bank_bin" in body2 || "bank_account" in body2 ? validateBank(body2) : { bank_bin: s.settings.bank_bin ?? null, bank_account: s.settings.bank_account ?? null, bank_holder: s.settings.bank_holder ?? null },
     tiers: "tiers" in body2 ? validateTiers(body2.tiers) : s.settings.tiers,
     missions: "missions" in body2 ? validateMissions(body2.missions) : s.settings.missions,
     support_phone: "support_phone" in body2 ? typeof body2.support_phone === "string" && body2.support_phone.trim() ? body2.support_phone.trim().slice(0, 20) : null : s.settings.support_phone
@@ -61390,6 +61501,12 @@ async function listAudit(ctx, actor, q) {
     [ctx.storeId]
   );
   return { page, items: r.rows };
+}
+async function storeBankQr(ctx, actor) {
+  requireOwner(actor);
+  const q = await staticBankQr((await getStore(ctx.db, ctx.storeId)).settings, null);
+  if (!q) throw new AppError("NOT_CONFIGURED", "Ch\u01B0a c\xE0i t\xE0i kho\u1EA3n nh\u1EADn chuy\u1EC3n kho\u1EA3n trong C\xE0i \u0111\u1EB7t.");
+  return q;
 }
 
 // src/server/routes/admin.ts
@@ -61428,6 +61545,7 @@ function registerAdminRoutes(app, ctx) {
   app.post("/api/admin/menu", async (req) => createMenuItem(ctx, need(req), body(req)));
   app.patch("/api/admin/menu/:id", async (req) => updateMenuItem(ctx, need(req), id(req), body(req)));
   app.delete("/api/admin/menu/:id", async (req) => deleteMenuItem(ctx, need(req), id(req)));
+  app.get("/api/admin/bank-qr", async (req) => storeBankQr(ctx, need(req)));
   app.get("/api/admin/store-qr", async (req) => storeQr(ctx, need(req)));
   app.get("/api/admin/audit", async (req) => listAudit(ctx, need(req), { page: Number(query(req).page) }));
 }
