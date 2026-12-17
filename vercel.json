@@ -1,8 +1,17 @@
 {
-  "cleanUrls": false,
+  "functions": {
+    "api/index.mjs": {
+      "includeFiles": "{migrations,public,vendor}/**",
+      "maxDuration": 15
+    }
+  },
   "rewrites": [
     {
-      "source": "/((?!css/|js/|icons/|vendor/|sw\\.js|manifest\\.webmanifest|offline\\.html).*)",
+      "source": "/api/(.*)",
+      "destination": "/api/index.mjs"
+    },
+    {
+      "source": "/((?!css/|js/|icons/|fonts/|vendor/|sw\\.js|manifest\\.webmanifest|offline\\.html|public/).*)",
       "destination": "/index.html"
     }
   ],
@@ -12,7 +21,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'"
+          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; form-action 'self' https://accounts.google.com"
         },
         {
           "key": "X-Content-Type-Options",
@@ -23,8 +32,21 @@
           "value": "no-referrer"
         },
         {
+          "key": "Strict-Transport-Security",
+          "value": "max-age=31536000"
+        },
+        {
           "key": "Permissions-Policy",
           "value": "camera=(self)"
+        }
+      ]
+    },
+    {
+      "source": "/(index.html|sw.js|manifest.webmanifest)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
         }
       ]
     }
