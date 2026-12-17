@@ -58133,7 +58133,7 @@ var require_canvas = __commonJS({
 var require_browser = __commonJS({
   "node_modules/qrcode/lib/browser.js"(exports) {
     var canPromise = require_can_promise();
-    var QRCode2 = require_qrcode();
+    var QRCode3 = require_qrcode();
     var CanvasRenderer = require_canvas();
     var SvgRenderer = require_svg_tag();
     function renderCanvas(renderFunc, canvas, text, opts, cb) {
@@ -58176,7 +58176,7 @@ var require_browser = __commonJS({
         }
         return new Promise(function(resolve, reject) {
           try {
-            const data = QRCode2.create(text, opts);
+            const data = QRCode3.create(text, opts);
             resolve(renderFunc(data, canvas, opts));
           } catch (e) {
             reject(e);
@@ -58184,13 +58184,13 @@ var require_browser = __commonJS({
         });
       }
       try {
-        const data = QRCode2.create(text, opts);
+        const data = QRCode3.create(text, opts);
         cb(null, renderFunc(data, canvas, opts));
       } catch (e) {
         cb(e);
       }
     }
-    exports.create = QRCode2.create;
+    exports.create = QRCode3.create;
     exports.toCanvas = renderCanvas.bind(null, CanvasRenderer.render);
     exports.toDataURL = renderCanvas.bind(null, CanvasRenderer.renderToDataURL);
     exports.toString = renderCanvas.bind(null, function(data, _, opts) {
@@ -58203,7 +58203,7 @@ var require_browser = __commonJS({
 var require_server2 = __commonJS({
   "node_modules/qrcode/lib/server.js"(exports) {
     var canPromise = require_can_promise();
-    var QRCode2 = require_qrcode();
+    var QRCode3 = require_qrcode();
     var PngRenderer = require_png2();
     var Utf8Renderer = require_utf8();
     var TerminalRenderer = require_terminal2();
@@ -58260,7 +58260,7 @@ var require_server2 = __commonJS({
       if (!params.cb) {
         return new Promise(function(resolve, reject) {
           try {
-            const data = QRCode2.create(text, params.opts);
+            const data = QRCode3.create(text, params.opts);
             return renderFunc(data, params.opts, function(err, data2) {
               return err ? reject(err) : resolve(data2);
             });
@@ -58270,13 +58270,13 @@ var require_server2 = __commonJS({
         });
       }
       try {
-        const data = QRCode2.create(text, params.opts);
+        const data = QRCode3.create(text, params.opts);
         return renderFunc(data, params.opts, params.cb);
       } catch (e) {
         params.cb(e);
       }
     }
-    exports.create = QRCode2.create;
+    exports.create = QRCode3.create;
     exports.toCanvas = require_browser().toCanvas;
     exports.toString = function toString(text, opts, cb) {
       const params = checkParams(text, opts, cb);
@@ -58605,7 +58605,7 @@ function createOtpProvider(cfg) {
 }
 
 // src/server/services/store.ts
-var DEFAULT_SETTINGS = { topup_min: null, topup_max: null, debit_max: null, support_phone: null, bonus_percent: 20, bonus_min_topup: null };
+var DEFAULT_SETTINGS = { topup_min: null, topup_max: null, debit_max: null, support_phone: null, bonus_percent: 20, bonus_min_topup: null, self_pay_enabled: true, self_pay_max: null };
 function bonusFor(s, amount) {
   if (!s.bonus_percent || s.bonus_percent <= 0) return 0;
   if (s.bonus_min_topup && amount < s.bonus_min_topup) return 0;
@@ -59721,6 +59721,7 @@ function registerAuthRoutes(app, ctx) {
       support_phone: store.settings.support_phone,
       bonus_percent: store.settings.bonus_percent,
       bonus_min_topup: store.settings.bonus_min_topup,
+      self_pay_enabled: store.settings.self_pay_enabled,
       google: !!googleEnabled(ctx),
       google_mode: googleEnabled(ctx) || null,
       otp_provider: ctx.otp.name,
@@ -59875,7 +59876,7 @@ async function getMe(ctx, actor, csrf, authMethod = "otp") {
     roles,
     active_role: actor.role,
     permissions: actor.role === "customer" ? [] : permissions,
-    store: { name: store.name, support_phone: store.settings.support_phone, bonus_percent: store.settings.bonus_percent, bonus_min_topup: store.settings.bonus_min_topup },
+    store: { name: store.name, support_phone: store.settings.support_phone, bonus_percent: store.settings.bonus_percent, bonus_min_topup: store.settings.bonus_min_topup, self_pay_enabled: store.settings.self_pay_enabled, self_pay_max: store.settings.self_pay_max ?? store.settings.debit_max },
     csrf_token: csrf
   };
 }
@@ -59981,28 +59982,8 @@ async function qrStatus(ctx, userId, qrId) {
   return { status: q.consumed_at ? "scanned" : new Date(q.expires_at) < /* @__PURE__ */ new Date() ? "expired" : "active" };
 }
 
-// src/server/routes/customer.ts
-function registerCustomerRoutes(app, ctx) {
-  app.get("/api/me", async (req) => getMe(ctx, need(req), req.session.csrf_token, req.session.auth_method));
-  app.post("/api/me/onboarding", async (req) => completeOnboarding(ctx, need(req), body(req)));
-  app.get("/api/me/wallet", async (req) => getWallet(ctx, need(req)));
-  app.get("/api/me/transactions", async (req) => {
-    const q = query(req);
-    return myTransactions(ctx, need(req), { kind: q.kind, page: Number(q.page) });
-  });
-  app.post("/api/me/card/qr", async (req) => {
-    const a = need(req);
-    const r = await issueQr(ctx, a.userId);
-    return { id: r.id, payload: r.payload, svg: r.svg, short_code: r.short_code, card_code: r.card_code, expires_at: r.expires_at, ttl: r.ttl };
-  });
-  app.get("/api/me/card/qr/:id", async (req) => qrStatus(ctx, need(req).userId, req.params.id));
-  app.post("/api/me/topup-requests", async (req) => createTopupRequest(ctx, need(req), body(req)));
-  app.post("/api/me/topup-requests/:id/cancel", async (req) => {
-    const id = req.params.id;
-    if (!/^[0-9a-f-]{36}$/.test(id)) throw new AppError("NOT_FOUND");
-    return cancelTopupRequest(ctx, need(req), id);
-  });
-}
+// src/server/services/selfpay.ts
+var import_qrcode2 = __toESM(require_lib4(), 1);
 
 // src/server/services/ledger.ts
 async function postTransaction(c, p) {
@@ -60016,8 +59997,8 @@ async function postTransaction(c, p) {
   const code = "GD" + String(seq.rows[0].n).padStart(6, "0");
   const tx = await c.query(
     `INSERT INTO transactions(code, wallet_id, card_id, store_id, actor_user_id, kind, amount, balance_before, balance_after,
-       idempotency_key, request_hash, payment_method, external_reference, note, original_tx_id, reason, topup_request_id, checkout_id)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING id, created_at`,
+       idempotency_key, request_hash, payment_method, external_reference, note, original_tx_id, reason, topup_request_id, checkout_id, channel)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING id, created_at`,
     [
       code,
       p.walletId,
@@ -60036,7 +60017,8 @@ async function postTransaction(c, p) {
       p.originalTxId ?? null,
       p.reason ?? null,
       p.topupRequestId ?? null,
-      p.checkoutId ?? null
+      p.checkoutId ?? null,
+      p.channel ?? "counter"
     ]
   );
   const txId = tx.rows[0].id;
@@ -60051,12 +60033,12 @@ async function postTransaction(c, p) {
     targetId: txId,
     requestId: p.requestId,
     ip: p.ip,
-    metadata: { code, amount: p.amount, before, after, method: p.paymentMethod ?? null, original: p.originalTxId ?? null }
+    metadata: { code, amount: p.amount, before, after, method: p.paymentMethod ?? null, original: p.originalTxId ?? null, channel: p.channel ?? "counter" }
   });
   return txId;
 }
 var RECEIPT_SQL = `
-  SELECT t.id, t.code, t.kind, t.amount, t.balance_before, t.balance_after, t.status, t.payment_method, t.external_reference,
+  SELECT t.id, t.code, t.kind, t.amount, t.balance_before, t.balance_after, t.status, t.payment_method, t.external_reference, t.channel,
          t.note, t.reason, t.created_at, t.idempotency_key, t.request_hash, t.original_tx_id, t.actor_user_id, t.wallet_id,
          c.public_code AS card_code, au.display_name AS actor_name, cu.display_name AS customer_name,
          o.code AS original_code, (SELECT r.code FROM transactions r WHERE r.original_tx_id=t.id AND r.kind='REFUND') AS refund_code,
@@ -60080,6 +60062,7 @@ function publicReceipt(t) {
     balance_before: t.balance_before,
     balance_after: t.balance_after,
     status: t.status,
+    channel: t.channel,
     payment_method: t.payment_method,
     external_reference: t.external_reference,
     note: t.note,
@@ -60120,6 +60103,96 @@ async function runIdempotent(db, actorUserId, key, hash, commit) {
     if (err.code === "23514") throw new AppError("CONFLICT_BALANCE");
     throw e;
   }
+}
+
+// src/server/services/selfpay.ts
+async function selfPay(ctx, actor, idemKey, body2) {
+  const key = validateIdempotencyKey(idemKey);
+  const amount = parseAmount(body2.amount);
+  const note = typeof body2.note === "string" && body2.note.trim() ? body2.note.trim().slice(0, 80) : null;
+  const hash = requestHash({ op: "self_pay", amount, note });
+  return runIdempotent(
+    ctx.db,
+    actor.userId,
+    key,
+    hash,
+    () => withTx(ctx.db, async (c) => {
+      const { settings } = await getStore(c, ctx.storeId);
+      if (!settings.self_pay_enabled) throw new AppError("FORBIDDEN", "Qu\xE1n \u0111ang t\u1EAFt t\u1EF1 thanh to\xE1n b\u1EB1ng m\xE3 QR. Vui l\xF2ng thanh to\xE1n t\u1EA1i qu\u1EA7y.");
+      const max = settings.self_pay_max ?? settings.debit_max;
+      if (max && amount > max) throw new AppError("LIMIT_EXCEEDED", `M\u1ED7i l\u1EA7n t\u1EF1 thanh to\xE1n t\u1ED1i \u0111a ${new Intl.NumberFormat("vi-VN").format(max)} \u0111. Vui l\xF2ng thanh to\xE1n t\u1EA1i qu\u1EA7y.`);
+      const w = await c.query(
+        `SELECT w.id AS wallet_id, cd.id AS card_id, cd.status FROM wallets w JOIN cards cd ON cd.wallet_id=w.id AND cd.status IN ('active','locked')
+         WHERE w.user_id=$1 AND w.store_id=$2`,
+        [actor.userId, ctx.storeId]
+      );
+      const row = w.rows[0];
+      if (!row) throw new AppError("NOT_FOUND");
+      const card = await c.query("SELECT status FROM cards WHERE id=$1 FOR SHARE", [row.card_id]);
+      if (card.rows[0].status !== "active") throw new AppError("CARD_LOCKED");
+      return postTransaction(c, {
+        storeId: ctx.storeId,
+        walletId: row.wallet_id,
+        cardId: row.card_id,
+        actorUserId: actor.userId,
+        kind: "DEBIT",
+        amount,
+        idempotencyKey: key,
+        requestHash: hash,
+        note: note ? `Kh\xE1ch t\u1EF1 thanh to\xE1n \xB7 ${note}` : "Kh\xE1ch t\u1EF1 thanh to\xE1n (QR qu\xE1n)",
+        channel: "self",
+        requestId: actor.requestId,
+        ip: actor.ip
+      });
+    })
+  );
+}
+async function recentSelfPayments(ctx, actor) {
+  if (actor.role !== "staff" && actor.role !== "owner") throw new AppError("FORBIDDEN");
+  const r = await ctx.db.query(
+    `SELECT t.id, t.code, t.amount, t.balance_after, t.created_at, t.note, c.public_code AS card_code, u.display_name AS customer_name,
+            (SELECT subject FROM auth_identities WHERE user_id=u.id AND provider='phone') AS phone,
+            EXISTS(SELECT 1 FROM transactions r WHERE r.original_tx_id=t.id AND r.kind='REFUND') AS refunded
+     FROM transactions t LEFT JOIN cards c ON c.id=t.card_id JOIN wallets w ON w.id=t.wallet_id JOIN users u ON u.id=w.user_id
+     WHERE t.store_id=$1 AND t.channel='self' AND t.created_at > now() - interval '12 hours'
+     ORDER BY t.created_at DESC LIMIT 20`,
+    [ctx.storeId]
+  );
+  return { items: r.rows.map(({ phone, ...x }) => ({ ...x, phone_masked: maskPhone(phone) })) };
+}
+async function storeQr(ctx, actor) {
+  if (actor.role !== "owner") throw new AppError("FORBIDDEN");
+  const store = await getStore(ctx.db, ctx.storeId);
+  const url = `${ctx.cfg.publicUrl}/pay`;
+  const svg = await import_qrcode2.default.toString(url, { type: "svg", errorCorrectionLevel: "Q", margin: 2, color: { dark: "#302018", light: "#ffffff" } });
+  return { url, svg, store_name: store.name, enabled: store.settings.self_pay_enabled };
+}
+
+// src/server/routes/customer.ts
+function registerCustomerRoutes(app, ctx) {
+  app.get("/api/me", async (req) => getMe(ctx, need(req), req.session.csrf_token, req.session.auth_method));
+  app.post("/api/me/onboarding", async (req) => completeOnboarding(ctx, need(req), body(req)));
+  app.get("/api/me/wallet", async (req) => getWallet(ctx, need(req)));
+  app.get("/api/me/transactions", async (req) => {
+    const q = query(req);
+    return myTransactions(ctx, need(req), { kind: q.kind, page: Number(q.page) });
+  });
+  app.post("/api/me/card/qr", async (req) => {
+    const a = need(req);
+    const r = await issueQr(ctx, a.userId);
+    return { id: r.id, payload: r.payload, svg: r.svg, short_code: r.short_code, card_code: r.card_code, expires_at: r.expires_at, ttl: r.ttl };
+  });
+  app.get("/api/me/card/qr/:id", async (req) => qrStatus(ctx, need(req).userId, req.params.id));
+  app.post("/api/me/pay", async (req, reply) => {
+    const r = await selfPay(ctx, need(req), req.headers["idempotency-key"], body(req));
+    return reply.status(r.replayed ? 200 : 201).send(r);
+  });
+  app.post("/api/me/topup-requests", async (req) => createTopupRequest(ctx, need(req), body(req)));
+  app.post("/api/me/topup-requests/:id/cancel", async (req) => {
+    const id = req.params.id;
+    if (!/^[0-9a-f-]{36}$/.test(id)) throw new AppError("NOT_FOUND");
+    return cancelTopupRequest(ctx, need(req), id);
+  });
 }
 
 // src/server/services/pos.ts
@@ -60399,6 +60472,7 @@ function registerPosRoutes(app, ctx) {
     const b = body(req);
     return lookupCard(ctx, need(req), b.card_code, b.short_code);
   });
+  app.get("/api/pos/self-payments", async (req) => recentSelfPayments(ctx, need(req)));
   app.post("/api/pos/members", async (req) => createMemberAtCounter(ctx, need(req), body(req)));
   app.get("/api/pos/checkouts/:id", async (req) => {
     const a = need(req);
@@ -60730,7 +60804,7 @@ async function reconciliation(ctx, actor, q) {
   const x = r.rows[0];
   const expected = x.opening + x.topup + x.bonus - x.debit + x.refund;
   const byStaff = await ctx.db.query(
-    `SELECT u.display_name AS actor_name, t.actor_user_id,
+    `SELECT CASE WHEN t.channel='self' THEN 'Kh\xE1ch t\u1EF1 thanh to\xE1n (QR qu\xE1n)' ELSE u.display_name END AS actor_name, CASE WHEN t.channel='self' THEN NULL ELSE t.actor_user_id END AS actor_user_id,
        COALESCE(sum(t.amount) FILTER (WHERE kind='TOPUP' AND payment_method='cash'),0)::bigint AS topup_cash,
        COALESCE(sum(t.amount) FILTER (WHERE kind='TOPUP' AND payment_method='bank_transfer_verified'),0)::bigint AS topup_bank,
        COALESCE(sum(t.amount) FILTER (WHERE kind='DEBIT'),0)::bigint AS debit,
@@ -60738,7 +60812,7 @@ async function reconciliation(ctx, actor, q) {
        COALESCE(sum(t.amount) FILTER (WHERE kind='BONUS'),0)::bigint AS bonus, count(*)::int AS tx_count
      FROM transactions t JOIN stores s ON s.id=t.store_id JOIN users u ON u.id=t.actor_user_id
      WHERE t.store_id=$1 AND t.created_at >= ${RANGE_SQL} AND t.created_at < ${RANGE_END_SQL}
-     GROUP BY u.display_name, t.actor_user_id ORDER BY u.display_name`,
+     GROUP BY 1, 2 ORDER BY 1`,
     [ctx.storeId, from, to]
   );
   const pending = await ctx.db.query(
@@ -60900,6 +60974,8 @@ async function updateSettings(ctx, actor, body2) {
     debit_max: "debit_max" in body2 ? lim(body2.debit_max) : s.settings.debit_max,
     bonus_percent: "bonus_percent" in body2 ? pct(body2.bonus_percent) : s.settings.bonus_percent,
     bonus_min_topup: "bonus_min_topup" in body2 ? lim(body2.bonus_min_topup) : s.settings.bonus_min_topup,
+    self_pay_enabled: "self_pay_enabled" in body2 ? body2.self_pay_enabled === true || body2.self_pay_enabled === "true" : s.settings.self_pay_enabled,
+    self_pay_max: "self_pay_max" in body2 ? lim(body2.self_pay_max) : s.settings.self_pay_max,
     support_phone: "support_phone" in body2 ? typeof body2.support_phone === "string" && body2.support_phone.trim() ? body2.support_phone.trim().slice(0, 20) : null : s.settings.support_phone
   };
   if (next.topup_min && next.topup_max && next.topup_min > next.topup_max) throw new AppError("VALIDATION", "M\u1EE9c n\u1EA1p t\u1ED1i thi\u1EC3u l\u1EDBn h\u01A1n t\u1ED1i \u0111a.");
@@ -60952,6 +61028,7 @@ function registerAdminRoutes(app, ctx) {
   app.patch("/api/admin/staff/:id", async (req) => updateStaff(ctx, need(req), id(req), body(req)));
   app.get("/api/admin/settings", async (req) => getSettings(ctx, need(req)));
   app.patch("/api/admin/settings", async (req) => updateSettings(ctx, need(req), body(req)));
+  app.get("/api/admin/store-qr", async (req) => storeQr(ctx, need(req)));
   app.get("/api/admin/audit", async (req) => listAudit(ctx, need(req), { page: Number(query(req).page) }));
 }
 
@@ -61224,7 +61301,7 @@ async function buildApp(cfg, opts = {}) {
     return reply.sendFile("index.html", PUBLIC_DIR);
   };
   app.get("/", spa);
-  for (const p of ["/login", "/onboarding", "/app", "/app/*", "/pos", "/pos/*", "/admin", "/admin/*"]) app.get(p, spa);
+  for (const p of ["/login", "/onboarding", "/pay", "/app", "/app/*", "/pos", "/pos/*", "/admin", "/admin/*"]) app.get(p, spa);
   app.setNotFoundHandler((req, reply) => {
     if (req.url.startsWith("/api/")) return reply.status(404).send({ error: { code: "NOT_FOUND", message: "Kh\xF4ng t\xECm th\u1EA5y." } });
     return reply.status(404).type("text/html").send('<!doctype html><meta charset="utf-8"><title>404</title><p>Kh\xF4ng t\xECm th\u1EA5y trang. <a href="/">V\u1EC1 trang ch\u1EE7</a></p>');
