@@ -9184,7 +9184,7 @@ var require_thread_stream = __commonJS({
 var require_transport = __commonJS({
   "node_modules/pino/lib/transport.js"(exports, module) {
     "use strict";
-    var { createRequire: createRequire2 } = __require("module");
+    var { createRequire } = __require("module");
     var { existsSync } = __require("node:fs");
     var getCallers = require_caller();
     var { join, isAbsolute, sep } = __require("node:path");
@@ -9396,7 +9396,7 @@ var require_transport = __commonJS({
         for (const filePath of callers) {
           try {
             const context = filePath === "node:repl" ? process.cwd() + sep : filePath;
-            fixTarget2 = createRequire2(context).resolve(origin);
+            fixTarget2 = createRequire(context).resolve(origin);
             break;
           } catch (err) {
             continue;
@@ -58390,7 +58390,6 @@ var import_formbody = __toESM(require_formbody(), 1);
 import path2 from "node:path";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { createRequire } from "node:module";
 
 // node_modules/pg/esm/index.mjs
 var import_lib = __toESM(require_lib3(), 1);
@@ -61122,7 +61121,6 @@ function registerPasswordRoutes(app, ctx) {
 // src/server/app.ts
 var here = path2.dirname(fileURLToPath(import.meta.url));
 var PUBLIC_DIR = process.env.LAM_PUBLIC_DIR || path2.resolve(here, "..", "..", "public");
-var require2 = createRequire(import.meta.url);
 async function buildApp(cfg, opts = {}) {
   const db = createPool(cfg.databaseUrl);
   const storeId = await ensureStore(db, cfg.storeName);
@@ -61220,15 +61218,6 @@ async function buildApp(cfg, opts = {}) {
       if (p.endsWith("sw.js") || p.endsWith(".html") || p.endsWith(".webmanifest")) res.header("Cache-Control", "no-cache");
       else res.header("Cache-Control", "public, max-age=300");
     }
-  });
-  app.get("/vendor/jsQR.js", async (_req, reply) => {
-    let dir2;
-    try {
-      dir2 = path2.dirname(require2.resolve("jsqr/dist/jsQR.js"));
-    } catch {
-      dir2 = path2.join(PUBLIC_DIR, "..", "vendor");
-    }
-    return reply.type("application/javascript").header("Cache-Control", "public, max-age=86400").sendFile("jsQR.js", dir2);
   });
   const spa = async (req, reply) => {
     reply.header("Cache-Control", "no-cache");

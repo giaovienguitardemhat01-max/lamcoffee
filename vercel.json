@@ -1,7 +1,7 @@
 {
   "functions": {
     "api/index.mjs": {
-      "includeFiles": "{migrations,public,vendor}/**",
+      "includeFiles": "{migrations,public}/**",
       "maxDuration": 15
     }
   },
@@ -11,7 +11,7 @@
       "destination": "/api/index.mjs"
     },
     {
-      "source": "/((?!css/|js/|icons/|fonts/|vendor/|sw\\.js|manifest\\.webmanifest|offline\\.html|public/).*)",
+      "source": "/((?!css/|js/|icons/|fonts/|sw\\.js|manifest\\.webmanifest|offline\\.html|public/).*)",
       "destination": "/index.html"
     }
   ],
