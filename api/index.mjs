@@ -21514,11 +21514,11 @@ var require_format = __commonJS({
           }
           function getFormat(fmtDef) {
             const code = fmtDef instanceof RegExp ? (0, codegen_1.regexpCode)(fmtDef) : opts.code.formats ? (0, codegen_1._)`${opts.code.formats}${(0, codegen_1.getProperty)(schema)}` : void 0;
-            const fmt = gen.scopeValue("formats", { key: schema, ref: fmtDef, code });
+            const fmt2 = gen.scopeValue("formats", { key: schema, ref: fmtDef, code });
             if (typeof fmtDef == "object" && !(fmtDef instanceof RegExp)) {
-              return [fmtDef.type || "string", fmtDef.validate, (0, codegen_1._)`${fmt}.validate`];
+              return [fmtDef.type || "string", fmtDef.validate, (0, codegen_1._)`${fmt2}.validate`];
             }
-            return ["string", fmtDef, fmt];
+            return ["string", fmtDef, fmt2];
           }
           function validCondition() {
             if (typeof formatDef == "object" && !(formatDef instanceof RegExp) && formatDef.async) {
@@ -25477,8 +25477,8 @@ var require_limit = __commonJS({
             ref: self.formats,
             code: opts.code.formats
           });
-          const fmt = gen.const("fmt", (0, codegen_1._)`${fmts}[${fCxt.schemaCode}]`);
-          cxt.fail$data((0, codegen_1.or)((0, codegen_1._)`typeof ${fmt} != "object"`, (0, codegen_1._)`${fmt} instanceof RegExp`, (0, codegen_1._)`typeof ${fmt}.compare != "function"`, compareCode(fmt)));
+          const fmt2 = gen.const("fmt", (0, codegen_1._)`${fmts}[${fCxt.schemaCode}]`);
+          cxt.fail$data((0, codegen_1.or)((0, codegen_1._)`typeof ${fmt2} != "object"`, (0, codegen_1._)`${fmt2} instanceof RegExp`, (0, codegen_1._)`typeof ${fmt2}.compare != "function"`, compareCode(fmt2)));
         }
         function validateFormat() {
           const format2 = fCxt.schema;
@@ -25488,15 +25488,15 @@ var require_limit = __commonJS({
           if (typeof fmtDef != "object" || fmtDef instanceof RegExp || typeof fmtDef.compare != "function") {
             throw new Error(`"${keyword}": format "${format2}" does not define "compare" function`);
           }
-          const fmt = gen.scopeValue("formats", {
+          const fmt2 = gen.scopeValue("formats", {
             key: format2,
             ref: fmtDef,
             code: opts.code.formats ? (0, codegen_1._)`${opts.code.formats}${(0, codegen_1.getProperty)(format2)}` : void 0
           });
-          cxt.fail$data(compareCode(fmt));
+          cxt.fail$data(compareCode(fmt2));
         }
-        function compareCode(fmt) {
-          return (0, codegen_1._)`${fmt}.compare(${data}, ${schemaCode}) ${KWDs[keyword].fail} 0`;
+        function compareCode(fmt2) {
+          return (0, codegen_1._)`${fmt2}.compare(${data}, ${schemaCode}) ${KWDs[keyword].fail} 0`;
         }
       },
       dependencies: ["format"]
@@ -45487,18 +45487,18 @@ var require_dist5 = __commonJS({
         return num2;
       }
     }
-    function fmt(val, pfx, str, long) {
+    function fmt2(val, pfx, str, long) {
       var num2 = (val | 0) === val ? val : ~~(val + 0.5);
       return pfx + num2 + (long ? " " + str + (num2 != 1 ? "s" : "") : str[0]);
     }
     function format2(num2, long) {
       var pfx = num2 < 0 ? "-" : "", abs = num2 < 0 ? -num2 : num2;
       if (abs < SEC) return num2 + (long ? " ms" : "ms");
-      if (abs < MIN) return fmt(abs / SEC, pfx, "second", long);
-      if (abs < HOUR) return fmt(abs / MIN, pfx, "minute", long);
-      if (abs < DAY) return fmt(abs / HOUR, pfx, "hour", long);
-      if (abs < YEAR) return fmt(abs / DAY, pfx, "day", long);
-      return fmt(abs / YEAR, pfx, "year", long);
+      if (abs < MIN) return fmt2(abs / SEC, pfx, "second", long);
+      if (abs < HOUR) return fmt2(abs / MIN, pfx, "minute", long);
+      if (abs < DAY) return fmt2(abs / HOUR, pfx, "hour", long);
+      if (abs < YEAR) return fmt2(abs / DAY, pfx, "day", long);
+      return fmt2(abs / YEAR, pfx, "year", long);
     }
     exports.format = format2;
     exports.parse = parse2;
@@ -58752,7 +58752,47 @@ var DEFAULT_MENU = [
   ["\u0110\xE1 Xay", "Chocomint", 55e3, 701],
   ["\u0110\xE1 Xay", "Kumquat \u0110\xE0o", 42e3, 702],
   ["Sinh T\u1ED1", "Sinh T\u1ED1 B\u01A1", 49e3, 800],
-  ["Sinh T\u1ED1", "Sinh T\u1ED1 M\xE3ng C\u1EA7u", 49e3, 801]
+  ["Sinh T\u1ED1", "Sinh T\u1ED1 M\xE3ng C\u1EA7u", 49e3, 801],
+  ["Topping", "Tr\xE2n ch\xE2u \u0111en", 1e4, 900],
+  ["Topping", "Tr\xE2n ch\xE2u tr\u1EAFng", 1e4, 901],
+  ["Topping", "Tr\xE2n ch\xE2u \xF4 long", 1e4, 902],
+  ["Topping", "\u0110\xE0o ng\xE2m", 1e4, 903],
+  ["Topping", "V\u1EA3i ng\xE2m", 1e4, 904],
+  ["Topping", "Kem mu\u1ED1i", 1e4, 905],
+  ["Topping", "Kem cheese", 1e4, 906],
+  ["Topping", "Ly \u0111\xE1 l\u1EDBn", 2e3, 907],
+  ["Topping", "Ly \u0111\xE1 nh\u1ECF", 1e3, 908],
+  ["B\xE1nh & b\xE1nh bao", "B\xE1nh m\xEC que", 19e3, 1e3],
+  ["B\xE1nh & b\xE1nh bao", "B\xE1nh pate chaud", 25e3, 1001],
+  ["B\xE1nh & b\xE1nh bao", "B\xE1nh cafe bun", 25e3, 1002],
+  ["B\xE1nh & b\xE1nh bao", "B\xE1nh pizza", 35e3, 1003],
+  ["B\xE1nh & b\xE1nh bao", "B\xE1nh gi\xF2", 25e3, 1004],
+  ["B\xE1nh & b\xE1nh bao", "B\xE1nh bao g\xE0 n\u1EA5m", 29e3, 1005],
+  ["B\xE1nh & b\xE1nh bao", "B\xE1nh bao \u0111\u1EB7c bi\u1EC7t", 29e3, 1006],
+  ["B\xE1nh & b\xE1nh bao", "B\xE1nh bao si\xEAu \u0111\u1EB7c bi\u1EC7t", 32e3, 1007],
+  ["B\xE1nh & b\xE1nh bao", "B\xE1nh bao x\xE1 x\xEDu", 22e3, 1008],
+  ["B\xE1nh & b\xE1nh bao", "B\xE1nh bao l\xE1 d\u1EE9a", 16e3, 1009],
+  ["B\xE1nh & b\xE1nh bao", "B\xE1nh bao 1 tr\u1EE9ng", 22e3, 1010],
+  ["B\xE1nh & b\xE1nh bao", "B\xE1nh bao 2 tr\u1EE9ng", 25e3, 1011],
+  ["B\xE1nh & b\xE1nh bao", "B\xE1nh bao kim sa", 19e3, 1012],
+  ["\u0102n v\u1EB7t", "Kh\xF4 g\xE0", 18e3, 1100],
+  ["\u0102n v\u1EB7t", "Kh\xF4 b\xF2", 18e3, 1101],
+  ["\u0102n v\u1EB7t", "M\xEDt s\u1EA5y", 27e3, 1102],
+  ["\u0102n v\u1EB7t", "Xo\xE0i, \u1ED5i s\u1EA5y", 25e3, 1103],
+  ["\u0102n v\u1EB7t", "\u0110\u1EADu ph\u1ED9ng da c\xE1", 18e3, 1104],
+  ["\u0102n v\u1EB7t", "B\u1EAFp n\u1EBFp s\u1EA5y gi\xF2n", 18e3, 1105],
+  ["\u0102n v\u1EB7t", "H\u1EA1t \u0111i\u1EC1u t\u1ECFi \u1EDBt", 18e3, 1106],
+  ["\u0102n v\u1EB7t", "\u0110\u1EADu h\xE0 lan s\u1EA5y", 18e3, 1107],
+  ["\u0102n v\u1EB7t", "C\u01A1m ch\xE1y VIP", 31e3, 1108],
+  ["\u0102n v\u1EB7t", "C\u01A1m ch\xE1y ch\xE0 b\xF4ng", 29e3, 1109],
+  ["\u0102n v\u1EB7t", "B\u1EAFp rang b\u01A1", 18e3, 1110],
+  ["\u0102n v\u1EB7t", "B\u1EAFp chi\xEAn m\u1EAFm", 18e3, 1111],
+  ["\u0102n v\u1EB7t", "M\xEC ly", 18e3, 1112],
+  ["\u0102n v\u1EB7t", "B\xE1nh tr\xE1ng x\xEC lay", 18e3, 1113],
+  ["\u0102n v\u1EB7t", "B\xE1nh tr\xE1ng v\u1ECB g\xE0 cay", 35e3, 1114],
+  ["\u0102n v\u1EB7t", "B\xE1nh tr\xE1ng v\u1ECB kh\xF4 b\xF2", 35e3, 1115],
+  ["\u0102n v\u1EB7t", "B\xE1nh tr\xE1ng v\u1ECB t\u1ECFi \u1EDBt", 35e3, 1116],
+  ["\u0102n v\u1EB7t", "B\xE1nh tr\xE1ng v\u1ECB rong bi\u1EC3n", 35e3, 1117]
 ];
 async function seedDefaultMenu(c, storeId) {
   for (const [category, name, price2, sort] of DEFAULT_MENU) {
@@ -58761,12 +58801,9 @@ async function seedDefaultMenu(c, storeId) {
 }
 
 // src/server/services/store.ts
-var DEFAULT_SETTINGS = { topup_min: null, topup_max: null, debit_max: null, support_phone: null, bonus_percent: 20, bonus_min_topup: null, self_pay_enabled: true, self_pay_max: null };
-function bonusFor(s, amount) {
-  if (!s.bonus_percent || s.bonus_percent <= 0) return 0;
-  if (s.bonus_min_topup && amount < s.bonus_min_topup) return 0;
-  return Math.floor(amount * s.bonus_percent / 100);
-}
+var DEFAULT_SETTINGS = { topup_min: 1e6, topup_max: null, debit_max: null, support_phone: null, bonus_percent: 20, bonus_min_topup: null, self_pay_enabled: true, self_pay_max: null };
+var DEFAULT_TOPUP_PRESETS = [1e6, 2e6, 5e6];
+var presetsOf = (s) => Array.isArray(s.topup_presets) && s.topup_presets.length ? s.topup_presets : DEFAULT_TOPUP_PRESETS;
 async function ensureStore(db, name) {
   const r = await db.query("SELECT id FROM stores ORDER BY created_at LIMIT 1");
   if (r.rows[0]) return r.rows[0].id;
@@ -59846,6 +59883,295 @@ async function googleDevMockCallback(ctx, state, email, name) {
   return { claim, purpose: s.purpose, linkUserId: s.link_user_id };
 }
 
+// src/server/services/ledger.ts
+async function postTransaction(c, p) {
+  const w = await c.query("SELECT id, balance FROM wallets WHERE id=$1 AND store_id=$2 FOR UPDATE", [p.walletId, p.storeId]);
+  if (!w.rows[0]) throw new AppError("NOT_FOUND");
+  const before = w.rows[0].balance;
+  const delta = p.kind === "DEBIT" ? -p.amount : p.amount;
+  if (before + delta < 0) throw new AppError("INSUFFICIENT_BALANCE");
+  const after = before + delta;
+  const seq = await c.query(`SELECT nextval('tx_code_seq') AS n`);
+  const code = "GD" + String(seq.rows[0].n).padStart(6, "0");
+  const tx = await c.query(
+    `INSERT INTO transactions(code, wallet_id, card_id, store_id, actor_user_id, kind, amount, balance_before, balance_after,
+       idempotency_key, request_hash, payment_method, external_reference, note, original_tx_id, reason, topup_request_id, checkout_id, channel, items, mission_key)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) RETURNING id, created_at`,
+    [
+      code,
+      p.walletId,
+      p.cardId,
+      p.storeId,
+      p.actorUserId,
+      p.kind,
+      p.amount,
+      before,
+      after,
+      p.idempotencyKey,
+      p.requestHash,
+      p.paymentMethod ?? null,
+      p.externalReference ?? null,
+      p.note ?? null,
+      p.originalTxId ?? null,
+      p.reason ?? null,
+      p.topupRequestId ?? null,
+      p.checkoutId ?? null,
+      p.channel ?? "counter",
+      p.items ? JSON.stringify(p.items) : null,
+      p.missionKey ?? null
+    ]
+  );
+  const txId = tx.rows[0].id;
+  await c.query("INSERT INTO ledger_entries(transaction_id, wallet_id, signed_delta, effective_at) VALUES ($1,$2,$3,$4)", [txId, p.walletId, delta, tx.rows[0].created_at]);
+  const upd = await c.query("UPDATE wallets SET balance=$2, version=version+1 WHERE id=$1 AND balance=$3 RETURNING balance", [p.walletId, after, before]);
+  if (!upd.rows[0]) throw new AppError("CONFLICT_BALANCE");
+  await audit(c, {
+    storeId: p.storeId,
+    actorUserId: p.actorUserId,
+    action: `tx.${p.kind.toLowerCase()}`,
+    targetType: "transaction",
+    targetId: txId,
+    requestId: p.requestId,
+    ip: p.ip,
+    metadata: { code, amount: p.amount, before, after, method: p.paymentMethod ?? null, original: p.originalTxId ?? null, channel: p.channel ?? "counter" }
+  });
+  return txId;
+}
+var RECEIPT_SQL = `
+  SELECT t.id, t.code, t.kind, t.amount, t.balance_before, t.balance_after, t.status, t.payment_method, t.external_reference, t.channel, t.items,
+         t.note, t.reason, t.created_at, t.idempotency_key, t.request_hash, t.original_tx_id, t.actor_user_id, t.wallet_id,
+         c.public_code AS card_code, au.display_name AS actor_name, cu.display_name AS customer_name,
+         o.code AS original_code, (SELECT r.code FROM transactions r WHERE r.original_tx_id=t.id AND r.kind='REFUND') AS refund_code,
+         (SELECT json_build_object('code', b.code, 'amount', b.amount, 'balance_after', b.balance_after) FROM transactions b WHERE b.original_tx_id=t.id AND b.kind='BONUS' AND b.mission_key IS NULL) AS bonus,
+         (SELECT json_agg(json_build_object('code', m.code, 'amount', m.amount, 'note', m.note, 'balance_after', m.balance_after) ORDER BY m.created_at, m.code) FROM transactions m WHERE m.original_tx_id=t.id AND m.kind='BONUS' AND m.mission_key IS NOT NULL) AS rewards
+  FROM transactions t
+  LEFT JOIN cards c ON c.id=t.card_id
+  JOIN users au ON au.id=t.actor_user_id
+  JOIN wallets w ON w.id=t.wallet_id JOIN users cu ON cu.id=w.user_id
+  LEFT JOIN transactions o ON o.id=t.original_tx_id`;
+async function getReceipt(c, where, params) {
+  const r = await c.query(`${RECEIPT_SQL} WHERE ${where}`, params);
+  return r.rows[0] || null;
+}
+function publicReceipt(t) {
+  if (!t) return null;
+  return {
+    id: t.id,
+    code: t.code,
+    kind: t.kind,
+    amount: t.amount,
+    balance_before: t.balance_before,
+    balance_after: t.balance_after,
+    status: t.status,
+    channel: t.channel,
+    items: t.items ?? null,
+    rewards: t.rewards ?? null,
+    payment_method: t.payment_method,
+    external_reference: t.external_reference,
+    note: t.note,
+    reason: t.reason,
+    created_at: t.created_at,
+    card_code: t.card_code,
+    actor_name: t.actor_name,
+    customer_name: t.customer_name,
+    original_code: t.original_code,
+    refund_code: t.refund_code,
+    bonus: t.bonus ?? null
+  };
+}
+async function findIdempotent(c, actorUserId, key, hash) {
+  const t = await getReceipt(c, "t.actor_user_id=$1 AND t.idempotency_key=$2", [actorUserId, key]);
+  if (!t) return null;
+  if (t.request_hash !== hash) throw new AppError("IDEMPOTENCY_CONFLICT");
+  return t;
+}
+function validateIdempotencyKey(k) {
+  if (typeof k !== "string" || !/^[A-Za-z0-9_-]{16,80}$/.test(k)) throw new AppError("VALIDATION", "Thi\u1EBFu ho\u1EB7c sai Idempotency-Key.");
+  return k;
+}
+async function runIdempotent(db, actorUserId, key, hash, commit) {
+  const prev = await findIdempotent(db, actorUserId, key, hash);
+  if (prev) return { receipt: publicReceipt(prev), replayed: true };
+  try {
+    const txId = await commit();
+    return { receipt: publicReceipt(await getReceipt(db, "t.id=$1", [txId])), replayed: false };
+  } catch (e) {
+    const err = e;
+    const again = await findIdempotent(db, actorUserId, key, hash);
+    if (again) return { receipt: publicReceipt(again), replayed: true };
+    if (err.code === "23505" && err.constraint === "tx_one_per_checkout") throw new AppError("CHECKOUT_CONSUMED");
+    if (err.code === "23505" && err.constraint === "tx_one_refund_per_original") throw new AppError("ALREADY_REFUNDED");
+    if (err.code === "23505" && (err.constraint === "tx_one_bonus_per_topup" || err.constraint === "tx_one_reward_per_mission" || err.constraint === "mission_completions_pkey")) throw new AppError("CONFLICT_BALANCE");
+    if (err.code === "23505" && err.constraint === "tx_one_per_topup_request") throw new AppError("REQUEST_NOT_PENDING");
+    if (err.code === "23514") throw new AppError("CONFLICT_BALANCE");
+    throw e;
+  }
+}
+
+// src/server/services/loyalty.ts
+var DEFAULT_TIERS = [
+  { name: "Th\xE0nh vi\xEAn", min_topup: 0, extra_percent: 0 },
+  { name: "B\u1EA1c", min_topup: 3e6, extra_percent: 2 },
+  { name: "V\xE0ng", min_topup: 1e7, extra_percent: 5 },
+  { name: "Kim c\u01B0\u01A1ng", min_topup: 3e7, extra_percent: 8 }
+];
+var tiersOf = (s) => Array.isArray(s.tiers) && s.tiers.length ? s.tiers : DEFAULT_TIERS;
+function tierFor(s, totalTopup2) {
+  const ts = [...tiersOf(s)].sort((a, b) => a.min_topup - b.min_topup);
+  let i = 0;
+  ts.forEach((t, k) => {
+    if (totalTopup2 >= t.min_topup) i = k;
+  });
+  const next = ts[i + 1];
+  return {
+    name: ts[i].name,
+    level: i,
+    extra_percent: ts[i].extra_percent,
+    total_topup: totalTopup2,
+    next: next ? { name: next.name, min_topup: next.min_topup, remaining: next.min_topup - totalTopup2, extra_percent: next.extra_percent } : null
+  };
+}
+async function totalTopup(c, walletId) {
+  const r = await c.query(`SELECT COALESCE(sum(amount),0)::bigint AS n FROM transactions WHERE wallet_id=$1 AND kind='TOPUP'`, [walletId]);
+  return Number(r.rows[0].n);
+}
+async function walletTier(c, s, walletId) {
+  return tierFor(s, await totalTopup(c, walletId));
+}
+function topupBonus(s, amount, totalBefore) {
+  const tier = tierFor(s, totalBefore + amount);
+  const base = s.bonus_percent > 0 && !(s.bonus_min_topup && amount < s.bonus_min_topup) ? s.bonus_percent : 0;
+  const pct = base + (tier.extra_percent || 0);
+  return { amount: pct > 0 ? Math.floor(amount * pct / 100) : 0, percent: pct, base_percent: base, tier };
+}
+function validateTiers(v) {
+  if (!Array.isArray(v) || v.length < 1 || v.length > 6) throw new AppError("VALIDATION", "C\u1EA7n t\u1EEB 1 \u0111\u1EBFn 6 c\u1EA5p \u0111\u1ED9.");
+  const ts = v.map((x) => {
+    const name = typeof x?.name === "string" ? x.name.trim().slice(0, 30) : "";
+    const min = Number(x?.min_topup), ex = Number(x?.extra_percent);
+    if (!name) throw new AppError("VALIDATION", "Nh\u1EADp t\xEAn c\u1EA5p \u0111\u1ED9.");
+    if (!Number.isSafeInteger(min) || min < 0) throw new AppError("VALIDATION", "M\u1EE9c t\u1ED5ng n\u1EA1p c\u1EE7a c\u1EA5p \u0111\u1ED9 ph\u1EA3i l\xE0 s\u1ED1 nguy\xEAn \u2265 0.");
+    if (!Number.isInteger(ex) || ex < 0 || ex > 50) throw new AppError("VALIDATION", "% t\u1EB7ng th\xEAm theo c\u1EA5p \u0111\u1ED9 ph\u1EA3i t\u1EEB 0 \u0111\u1EBFn 50.");
+    return { name, min_topup: min, extra_percent: ex };
+  }).sort((a, b) => a.min_topup - b.min_topup);
+  if (ts[0].min_topup !== 0) throw new AppError("VALIDATION", "C\u1EA5p \u0111\u1ED9 \u0111\u1EA7u ti\xEAn ph\u1EA3i b\u1EAFt \u0111\u1EA7u t\u1EEB 0 \u0111.");
+  if (new Set(ts.map((t) => t.min_topup)).size !== ts.length) throw new AppError("VALIDATION", "M\u1ED7i c\u1EA5p \u0111\u1ED9 c\u1EA7n m\u1ED9t m\u1EE9c t\u1ED5ng n\u1EA1p kh\xE1c nhau.");
+  return ts;
+}
+var DEFAULT_MISSIONS = [
+  { key: "first_purchase", enabled: true, reward: 1e4 },
+  { key: "visits_week", enabled: true, target: 5, reward: 2e4 },
+  { key: "spend_month", enabled: true, target: 1e6, reward: 5e4 },
+  { key: "combo_month", enabled: true, target: 3, min_items: 2, reward: 3e4 }
+];
+var KEYS = ["first_purchase", "visits_week", "spend_month", "combo_month"];
+var missionsOf = (s) => {
+  const cur = Array.isArray(s.missions) ? s.missions : [];
+  return DEFAULT_MISSIONS.map((d) => ({ ...d, ...cur.find((m) => m.key === d.key) || {} }));
+};
+var fmt = (n) => new Intl.NumberFormat("vi-VN").format(n);
+function missionText(m) {
+  switch (m.key) {
+    case "first_purchase":
+      return { title: "Ly \u0111\u1EA7u ti\xEAn b\u1EB1ng th\u1EBB", desc: "Thanh to\xE1n l\u1EA7n \u0111\u1EA7u b\u1EB1ng th\u1EBB LAM", period: "M\u1ED9t l\u1EA7n" };
+    case "visits_week":
+      return { title: `Gh\xE9 qu\xE1n ${m.target} l\u1EA7n trong tu\u1EA7n`, desc: `Thanh to\xE1n b\u1EB1ng th\u1EBB ${m.target} l\u1EA7n trong m\u1ED9t tu\u1EA7n (th\u1EE9 Hai \u2013 Ch\u1EE7 nh\u1EADt)`, period: "M\u1ED7i tu\u1EA7n" };
+    case "spend_month":
+      return { title: `Chi ti\xEAu ${fmt(m.target)} \u0111 trong th\xE1ng`, desc: `T\u1ED5ng thanh to\xE1n b\u1EB1ng th\u1EBB trong th\xE1ng \u0111\u1EA1t ${fmt(m.target)} \u0111`, period: "M\u1ED7i th\xE1ng" };
+    case "combo_month":
+      return { title: `${m.target} \u0111\u01A1n t\u1EEB ${m.min_items} m\xF3n trong th\xE1ng`, desc: `G\u1ECDi t\u1EEB ${m.min_items} m\xF3n tr\u1EDF l\xEAn trong m\u1ED9t l\u1EA7n thanh to\xE1n, ${m.target} l\u1EA7n trong th\xE1ng`, period: "M\u1ED7i th\xE1ng" };
+  }
+}
+function validateMissions(v) {
+  if (!Array.isArray(v)) throw new AppError("VALIDATION", "C\u1EA5u h\xECnh nhi\u1EC7m v\u1EE5 kh\xF4ng h\u1EE3p l\u1EC7.");
+  return KEYS.map((key) => {
+    const d = DEFAULT_MISSIONS.find((x2) => x2.key === key);
+    const x = v.find((m2) => m2?.key === key) || d;
+    const int = (n, lo, hi, label) => {
+      const k = Number(n);
+      if (!Number.isSafeInteger(k) || k < lo || k > hi) throw new AppError("VALIDATION", `${label} kh\xF4ng h\u1EE3p l\u1EC7.`);
+      return k;
+    };
+    const m = { key, enabled: x.enabled !== false, reward: int(x.reward ?? d.reward, 1e3, 1e6, "Ti\u1EC1n th\u01B0\u1EDFng nhi\u1EC7m v\u1EE5 (1.000 \u2013 1.000.000 \u0111)") };
+    if (key === "visits_week") m.target = int(x.target ?? d.target, 2, 50, "S\u1ED1 l\u1EA7n gh\xE9 trong tu\u1EA7n");
+    if (key === "spend_month") m.target = int(x.target ?? d.target, 1e4, 1e8, "M\u1EE9c chi ti\xEAu trong th\xE1ng");
+    if (key === "combo_month") {
+      m.target = int(x.target ?? d.target, 1, 50, "S\u1ED1 \u0111\u01A1n trong th\xE1ng");
+      m.min_items = int(x.min_items ?? d.min_items, 2, 20, "S\u1ED1 m\xF3n m\u1ED7i \u0111\u01A1n");
+    }
+    return m;
+  });
+}
+async function periods(c, storeId) {
+  const r = await c.query(
+    `SELECT to_char(now() AT TIME ZONE s.timezone, 'IYYY-"W"IW') AS week, to_char(now() AT TIME ZONE s.timezone, 'YYYY-MM') AS month,
+            (date_trunc('week', now() AT TIME ZONE s.timezone) AT TIME ZONE s.timezone) AS week_start,
+            (date_trunc('month', now() AT TIME ZONE s.timezone) AT TIME ZONE s.timezone) AS month_start
+     FROM stores s WHERE s.id=$1`,
+    [storeId]
+  );
+  return r.rows[0];
+}
+async function missionProgress(c, storeId, s, walletId) {
+  const per = await periods(c, storeId);
+  const r = await c.query(
+    `SELECT count(*)::int AS all_count,
+            count(*) FILTER (WHERE t.created_at >= $2)::int AS week_count,
+            COALESCE(sum(t.amount) FILTER (WHERE t.created_at >= $3),0)::bigint AS month_spend,
+            count(*) FILTER (WHERE t.created_at >= $3 AND t.items IS NOT NULL
+              AND (SELECT COALESCE(sum((li->>'qty')::int),0) FROM jsonb_array_elements(t.items) li) >= $4)::int AS month_combo
+     FROM transactions t WHERE t.wallet_id=$1 AND t.kind='DEBIT'
+       AND NOT EXISTS (SELECT 1 FROM transactions r WHERE r.original_tx_id=t.id AND r.kind='REFUND')`,
+    [walletId, per.week_start, per.month_start, missionsOf(s).find((m) => m.key === "combo_month").min_items || 2]
+  );
+  const x = r.rows[0];
+  const done = await c.query("SELECT mission_key, period FROM mission_completions WHERE wallet_id=$1", [walletId]);
+  const has = (k, p) => done.rows.some((d) => d.mission_key === k && d.period === p);
+  return missionsOf(s).filter((m) => m.enabled).map((m) => {
+    const period = m.key === "first_purchase" ? "once" : m.key === "visits_week" ? per.week : per.month;
+    const progress = m.key === "first_purchase" ? Math.min(1, x.all_count) : m.key === "visits_week" ? x.week_count : m.key === "spend_month" ? Number(x.month_spend) : x.month_combo;
+    const target = m.key === "first_purchase" ? 1 : m.target;
+    return { ...m, ...missionText(m), period_key: period, progress: Math.min(progress, target), target, done: has(m.key, period) };
+  });
+}
+async function awardMissions(c, p) {
+  const { settings } = await getStore(c, p.storeId);
+  const list = await missionProgress(c, p.storeId, settings, p.walletId);
+  const out = [];
+  for (const m of list) {
+    if (m.done || m.progress < m.target) continue;
+    const placeholder = await c.query("SELECT 1 FROM mission_completions WHERE wallet_id=$1 AND mission_key=$2 AND period=$3", [p.walletId, m.key, m.period_key]);
+    if (placeholder.rows[0]) continue;
+    const txId = await postTransaction(c, {
+      storeId: p.storeId,
+      walletId: p.walletId,
+      cardId: p.cardId,
+      actorUserId: p.actorUserId,
+      kind: "BONUS",
+      amount: m.reward,
+      idempotencyKey: `${p.idempotencyKey}:m:${m.key}`,
+      requestHash: p.requestHash,
+      originalTxId: p.debitTxId,
+      missionKey: m.key,
+      note: `Th\u01B0\u1EDFng nhi\u1EC7m v\u1EE5: ${m.title}`,
+      requestId: p.requestId,
+      ip: p.ip
+    });
+    await c.query("INSERT INTO mission_completions(wallet_id, mission_key, period, tx_id, reward) VALUES ($1,$2,$3,$4,$5)", [p.walletId, m.key, m.period_key, txId, m.reward]);
+    out.push({ key: m.key, title: m.title, amount: m.reward });
+  }
+  return out;
+}
+async function myLoyalty(ctx, actor) {
+  const w = await ctx.db.query("SELECT id FROM wallets WHERE user_id=$1 AND store_id=$2", [actor.userId, ctx.storeId]);
+  if (!w.rows[0]) throw new AppError("NOT_FOUND");
+  const { settings } = await getStore(ctx.db, ctx.storeId);
+  const tier = await walletTier(ctx.db, settings, w.rows[0].id);
+  const missions = await missionProgress(ctx.db, ctx.storeId, settings, w.rows[0].id);
+  const earned = await ctx.db.query("SELECT COALESCE(sum(reward),0)::bigint AS n, count(*)::int AS c FROM mission_completions WHERE wallet_id=$1", [w.rows[0].id]);
+  return { tier, tiers: tiersOf(settings), bonus_percent: settings.bonus_percent, missions, rewards_total: Number(earned.rows[0].n), rewards_count: earned.rows[0].c };
+}
+
 // src/server/routes/util.ts
 function need(req) {
   if (!req.actor) throw new AppError("AUTH_REQUIRED");
@@ -59868,6 +60194,10 @@ function registerAuthRoutes(app, ctx) {
       bonus_percent: store.settings.bonus_percent,
       bonus_min_topup: store.settings.bonus_min_topup,
       self_pay_enabled: store.settings.self_pay_enabled,
+      topup_min: store.settings.topup_min,
+      topup_presets: presetsOf(store.settings),
+      tiers: tiersOf(store.settings),
+      missions: missionsOf(store.settings).filter((m) => m.enabled).map((m) => ({ key: m.key, reward: m.reward, ...missionText(m) })),
       google: !!googleEnabled(ctx),
       google_mode: googleEnabled(ctx) || null,
       otp_provider: ctx.otp.name,
@@ -60022,7 +60352,7 @@ async function getMe(ctx, actor, csrf, authMethod = "otp") {
     roles,
     active_role: actor.role,
     permissions: actor.role === "customer" ? [] : permissions,
-    store: { name: store.name, support_phone: store.settings.support_phone, bonus_percent: store.settings.bonus_percent, bonus_min_topup: store.settings.bonus_min_topup, self_pay_enabled: store.settings.self_pay_enabled, self_pay_max: store.settings.self_pay_max ?? store.settings.debit_max },
+    store: { name: store.name, support_phone: store.settings.support_phone, bonus_percent: store.settings.bonus_percent, bonus_min_topup: store.settings.bonus_min_topup, self_pay_enabled: store.settings.self_pay_enabled, self_pay_max: store.settings.self_pay_max ?? store.settings.debit_max, topup_min: store.settings.topup_min, topup_max: store.settings.topup_max, topup_presets: presetsOf(store.settings), tiers: tiersOf(store.settings) },
     csrf_token: csrf
   };
 }
@@ -60130,130 +60460,6 @@ async function qrStatus(ctx, userId, qrId) {
 
 // src/server/services/selfpay.ts
 var import_qrcode2 = __toESM(require_lib4(), 1);
-
-// src/server/services/ledger.ts
-async function postTransaction(c, p) {
-  const w = await c.query("SELECT id, balance FROM wallets WHERE id=$1 AND store_id=$2 FOR UPDATE", [p.walletId, p.storeId]);
-  if (!w.rows[0]) throw new AppError("NOT_FOUND");
-  const before = w.rows[0].balance;
-  const delta = p.kind === "DEBIT" ? -p.amount : p.amount;
-  if (before + delta < 0) throw new AppError("INSUFFICIENT_BALANCE");
-  const after = before + delta;
-  const seq = await c.query(`SELECT nextval('tx_code_seq') AS n`);
-  const code = "GD" + String(seq.rows[0].n).padStart(6, "0");
-  const tx = await c.query(
-    `INSERT INTO transactions(code, wallet_id, card_id, store_id, actor_user_id, kind, amount, balance_before, balance_after,
-       idempotency_key, request_hash, payment_method, external_reference, note, original_tx_id, reason, topup_request_id, checkout_id, channel, items)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING id, created_at`,
-    [
-      code,
-      p.walletId,
-      p.cardId,
-      p.storeId,
-      p.actorUserId,
-      p.kind,
-      p.amount,
-      before,
-      after,
-      p.idempotencyKey,
-      p.requestHash,
-      p.paymentMethod ?? null,
-      p.externalReference ?? null,
-      p.note ?? null,
-      p.originalTxId ?? null,
-      p.reason ?? null,
-      p.topupRequestId ?? null,
-      p.checkoutId ?? null,
-      p.channel ?? "counter",
-      p.items ? JSON.stringify(p.items) : null
-    ]
-  );
-  const txId = tx.rows[0].id;
-  await c.query("INSERT INTO ledger_entries(transaction_id, wallet_id, signed_delta, effective_at) VALUES ($1,$2,$3,$4)", [txId, p.walletId, delta, tx.rows[0].created_at]);
-  const upd = await c.query("UPDATE wallets SET balance=$2, version=version+1 WHERE id=$1 AND balance=$3 RETURNING balance", [p.walletId, after, before]);
-  if (!upd.rows[0]) throw new AppError("CONFLICT_BALANCE");
-  await audit(c, {
-    storeId: p.storeId,
-    actorUserId: p.actorUserId,
-    action: `tx.${p.kind.toLowerCase()}`,
-    targetType: "transaction",
-    targetId: txId,
-    requestId: p.requestId,
-    ip: p.ip,
-    metadata: { code, amount: p.amount, before, after, method: p.paymentMethod ?? null, original: p.originalTxId ?? null, channel: p.channel ?? "counter" }
-  });
-  return txId;
-}
-var RECEIPT_SQL = `
-  SELECT t.id, t.code, t.kind, t.amount, t.balance_before, t.balance_after, t.status, t.payment_method, t.external_reference, t.channel, t.items,
-         t.note, t.reason, t.created_at, t.idempotency_key, t.request_hash, t.original_tx_id, t.actor_user_id, t.wallet_id,
-         c.public_code AS card_code, au.display_name AS actor_name, cu.display_name AS customer_name,
-         o.code AS original_code, (SELECT r.code FROM transactions r WHERE r.original_tx_id=t.id AND r.kind='REFUND') AS refund_code,
-         (SELECT json_build_object('code', b.code, 'amount', b.amount, 'balance_after', b.balance_after) FROM transactions b WHERE b.original_tx_id=t.id AND b.kind='BONUS') AS bonus
-  FROM transactions t
-  LEFT JOIN cards c ON c.id=t.card_id
-  JOIN users au ON au.id=t.actor_user_id
-  JOIN wallets w ON w.id=t.wallet_id JOIN users cu ON cu.id=w.user_id
-  LEFT JOIN transactions o ON o.id=t.original_tx_id`;
-async function getReceipt(c, where, params) {
-  const r = await c.query(`${RECEIPT_SQL} WHERE ${where}`, params);
-  return r.rows[0] || null;
-}
-function publicReceipt(t) {
-  if (!t) return null;
-  return {
-    id: t.id,
-    code: t.code,
-    kind: t.kind,
-    amount: t.amount,
-    balance_before: t.balance_before,
-    balance_after: t.balance_after,
-    status: t.status,
-    channel: t.channel,
-    items: t.items ?? null,
-    payment_method: t.payment_method,
-    external_reference: t.external_reference,
-    note: t.note,
-    reason: t.reason,
-    created_at: t.created_at,
-    card_code: t.card_code,
-    actor_name: t.actor_name,
-    customer_name: t.customer_name,
-    original_code: t.original_code,
-    refund_code: t.refund_code,
-    bonus: t.bonus ?? null
-  };
-}
-async function findIdempotent(c, actorUserId, key, hash) {
-  const t = await getReceipt(c, "t.actor_user_id=$1 AND t.idempotency_key=$2", [actorUserId, key]);
-  if (!t) return null;
-  if (t.request_hash !== hash) throw new AppError("IDEMPOTENCY_CONFLICT");
-  return t;
-}
-function validateIdempotencyKey(k) {
-  if (typeof k !== "string" || !/^[A-Za-z0-9_-]{16,80}$/.test(k)) throw new AppError("VALIDATION", "Thi\u1EBFu ho\u1EB7c sai Idempotency-Key.");
-  return k;
-}
-async function runIdempotent(db, actorUserId, key, hash, commit) {
-  const prev = await findIdempotent(db, actorUserId, key, hash);
-  if (prev) return { receipt: publicReceipt(prev), replayed: true };
-  try {
-    const txId = await commit();
-    return { receipt: publicReceipt(await getReceipt(db, "t.id=$1", [txId])), replayed: false };
-  } catch (e) {
-    const err = e;
-    const again = await findIdempotent(db, actorUserId, key, hash);
-    if (again) return { receipt: publicReceipt(again), replayed: true };
-    if (err.code === "23505" && err.constraint === "tx_one_per_checkout") throw new AppError("CHECKOUT_CONSUMED");
-    if (err.code === "23505" && err.constraint === "tx_one_refund_per_original") throw new AppError("ALREADY_REFUNDED");
-    if (err.code === "23505" && err.constraint === "tx_one_bonus_per_topup") throw new AppError("CONFLICT_BALANCE");
-    if (err.code === "23505" && err.constraint === "tx_one_per_topup_request") throw new AppError("REQUEST_NOT_PENDING");
-    if (err.code === "23514") throw new AppError("CONFLICT_BALANCE");
-    throw e;
-  }
-}
-
-// src/server/services/selfpay.ts
 async function selfPay(ctx, actor, idemKey, body2) {
   const key = validateIdempotencyKey(idemKey);
   const amount = parseAmount(body2.amount);
@@ -60281,7 +60487,7 @@ async function selfPay(ctx, actor, idemKey, body2) {
       if (card.rows[0].status !== "active") throw new AppError("CARD_LOCKED");
       const lines = items ? await priceOrder(c, ctx.storeId, items, amount) : null;
       const detail = [lines ? orderSummary(lines) : null, note].filter(Boolean).join(" \xB7 ");
-      return postTransaction(c, {
+      const txId = await postTransaction(c, {
         storeId: ctx.storeId,
         walletId: row.wallet_id,
         cardId: row.card_id,
@@ -60296,6 +60502,8 @@ async function selfPay(ctx, actor, idemKey, body2) {
         requestId: actor.requestId,
         ip: actor.ip
       });
+      await awardMissions(c, { storeId: ctx.storeId, walletId: row.wallet_id, cardId: row.card_id, actorUserId: actor.userId, debitTxId: txId, idempotencyKey: key, requestHash: hash, requestId: actor.requestId, ip: actor.ip });
+      return txId;
     })
   );
 }
@@ -60325,6 +60533,7 @@ function registerCustomerRoutes(app, ctx) {
   app.get("/api/me", async (req) => getMe(ctx, need(req), req.session.csrf_token, req.session.auth_method));
   app.post("/api/me/onboarding", async (req) => completeOnboarding(ctx, need(req), body(req)));
   app.get("/api/menu", async (req) => listMenu(ctx, need(req), query(req).all === "1"));
+  app.get("/api/me/loyalty", async (req) => myLoyalty(ctx, need(req)));
   app.get("/api/me/wallet", async (req) => getWallet(ctx, need(req)));
   app.get("/api/me/transactions", async (req) => {
     const q = query(req);
@@ -60376,7 +60585,10 @@ async function checkoutView(ctx, actor, checkoutId) {
     `SELECT id, amount, created_at FROM topup_requests WHERE wallet_id=$1 AND status='pending' AND expires_at > now() ORDER BY created_at`,
     [x.wallet_id]
   );
+  const { settings } = await getStore(ctx.db, ctx.storeId);
+  const tier = await walletTier(ctx.db, settings, x.wallet_id);
   return {
+    tier: { name: tier.name, level: tier.level, extra_percent: tier.extra_percent, total_topup: tier.total_topup },
     checkout_id: x.id,
     method: x.method,
     debit_allowed: x.debit_allowed,
@@ -60507,8 +60719,9 @@ async function previewTx(ctx, actor, body2) {
     const before = w.rows[0].balance;
     const after = b.kind === "DEBIT" ? before - b.amount : before + b.amount;
     if (after < 0) throw new AppError("INSUFFICIENT_BALANCE", void 0, { balance: before });
-    const bonus = b.kind === "TOPUP" ? bonusFor((await getStore(c, ctx.storeId)).settings, b.amount) : 0;
-    return { kind: b.kind, amount: b.amount, bonus, balance_before: before, balance_after: after + bonus, items: lines };
+    const tb = b.kind === "TOPUP" ? topupBonus((await getStore(c, ctx.storeId)).settings, b.amount, await totalTopup(c, cs.wallet_id)) : null;
+    const bonus = tb ? tb.amount : 0;
+    return { kind: b.kind, amount: b.amount, bonus, bonus_percent: tb?.percent ?? 0, tier_after: tb ? tb.tier.name : null, balance_before: before, balance_after: after + bonus, items: lines };
   });
 }
 async function commitTx(ctx, actor, idemKey, body2) {
@@ -60533,6 +60746,7 @@ async function commitTx(ctx, actor, idemKey, body2) {
         if (req.amount !== b.amount) throw new AppError("VALIDATION", "S\u1ED1 ti\u1EC1n kh\xF4ng kh\u1EDBp y\xEAu c\u1EA7u n\u1EA1p c\u1EE7a kh\xE1ch.");
       }
       const lines = b.items ? await priceOrder(c, ctx.storeId, b.items, b.amount) : null;
+      const topupBefore = b.kind === "TOPUP" ? await totalTopup(c, cs.wallet_id) : 0;
       const txId = await postTransaction(c, {
         storeId: ctx.storeId,
         walletId: cs.wallet_id,
@@ -60553,24 +60767,26 @@ async function commitTx(ctx, actor, idemKey, body2) {
       });
       if (b.kind === "TOPUP") {
         const { settings } = await getStore(c, ctx.storeId);
-        const bonus = bonusFor(settings, b.amount);
-        if (bonus > 0) {
+        const tb = topupBonus(settings, b.amount, topupBefore);
+        if (tb.amount > 0) {
+          const why = tb.tier.extra_percent ? `T\u1EB7ng ${tb.percent}% khi n\u1EA1p (${tb.base_percent}% \u01B0u \u0111\xE3i + ${tb.tier.extra_percent}% h\u1EA1ng ${tb.tier.name})` : `T\u1EB7ng ${tb.percent}% khi n\u1EA1p`;
           await postTransaction(c, {
             storeId: ctx.storeId,
             walletId: cs.wallet_id,
             cardId: cs.card_id,
             actorUserId: actor.userId,
             kind: "BONUS",
-            amount: bonus,
+            amount: tb.amount,
             idempotencyKey: key + ":bonus",
             requestHash: hash,
             originalTxId: txId,
-            note: `T\u1EB7ng ${settings.bonus_percent}% khi n\u1EA1p`,
+            note: why,
             requestId: actor.requestId,
             ip: actor.ip
           });
         }
       }
+      if (b.kind === "DEBIT") await awardMissions(c, { storeId: ctx.storeId, walletId: cs.wallet_id, cardId: cs.card_id, actorUserId: actor.userId, debitTxId: txId, idempotencyKey: key, requestHash: hash, requestId: actor.requestId, ip: actor.ip });
       await c.query("UPDATE checkout_sessions SET consumed_at=now() WHERE id=$1", [cs.id]);
       if (b.topup_request_id) await c.query(`UPDATE topup_requests SET status='confirmed', confirmed_tx_id=$2 WHERE id=$1`, [b.topup_request_id, txId]);
       return txId;
@@ -60662,13 +60878,13 @@ var UUID2 = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 var isUuid = (v) => typeof v === "string" && UUID2.test(v);
 var DATE = /^\d{4}-\d{2}-\d{2}$/;
 function resolveRange(q) {
-  const fmt = (d) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(d);
-  const today = fmt(/* @__PURE__ */ new Date());
+  const fmt2 = (d) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(d);
+  const today = fmt2(/* @__PURE__ */ new Date());
   if (q.from && q.to && DATE.test(q.from) && DATE.test(q.to)) {
     if (q.from > q.to) throw new AppError("VALIDATION", "Ng\xE0y b\u1EAFt \u0111\u1EA7u ph\u1EA3i tr\u01B0\u1EDBc ng\xE0y k\u1EBFt th\xFAc.");
     return { from: q.from, to: q.to };
   }
-  const back = (days) => fmt(new Date(Date.now() - days * 864e5));
+  const back = (days) => fmt2(new Date(Date.now() - days * 864e5));
   switch (q.range) {
     case "week":
       return { from: back(6), to: today };
@@ -60691,6 +60907,7 @@ async function dashboard(ctx, actor, q) {
        COALESCE(sum(t.amount) FILTER (WHERE t.kind='DEBIT'),0)::bigint AS debit,
        COALESCE(sum(t.amount) FILTER (WHERE t.kind='REFUND'),0)::bigint AS refund,
        COALESCE(sum(t.amount) FILTER (WHERE t.kind='BONUS'),0)::bigint AS bonus,
+       COALESCE(sum(t.amount) FILTER (WHERE t.kind='BONUS' AND t.mission_key IS NOT NULL),0)::bigint AS reward,
        count(*)::int AS tx_count
      FROM stores s LEFT JOIN transactions t ON t.store_id=s.id AND t.created_at >= ${RANGE_SQL} AND t.created_at < ${RANGE_END_SQL}
      WHERE s.id=$1`,
@@ -60723,7 +60940,7 @@ async function dashboard(ctx, actor, q) {
   const s = sums.rows[0], t = totals.rows[0];
   return {
     range: { from, to },
-    kpi: { topup: s.topup, bonus: s.bonus, debit: s.debit, refund: s.refund, net_usage: s.debit - s.refund, tx_count: s.tx_count, total_balance: t.balance, members: t.members, new_members: t.new_members },
+    kpi: { topup: s.topup, bonus: s.bonus, reward: s.reward, debit: s.debit, refund: s.refund, net_usage: s.debit - s.refund, tx_count: s.tx_count, total_balance: t.balance, members: t.members, new_members: t.new_members },
     series: series.rows,
     latest: latest.rows
   };
@@ -60783,7 +61000,9 @@ async function memberDetail(ctx, actor, cardId) {
     [m.wallet_id]
   );
   const oldCards = await ctx.db.query(`SELECT public_code, revoked_at FROM cards WHERE wallet_id=$1 AND status='replaced' ORDER BY revoked_at DESC`, [m.wallet_id]);
+  const tier = await walletTier(ctx.db, (await getStore(ctx.db, ctx.storeId)).settings, m.wallet_id);
   return {
+    tier,
     card_id: m.card_id,
     card_code: m.public_code,
     status: m.status,
@@ -60879,7 +61098,7 @@ function txWhere(ctx, q) {
 var TX_LIST_SQL = (where) => `
   SELECT t.id, t.code, t.kind, t.amount, t.balance_before, t.balance_after, t.created_at, t.payment_method, t.external_reference,
          t.note, t.reason, c.public_code AS card_code, au.display_name AS actor_name, cu.display_name AS customer_name,
-         o.code AS original_code, EXISTS(SELECT 1 FROM transactions r WHERE r.original_tx_id=t.id) AS refunded
+         o.code AS original_code, EXISTS(SELECT 1 FROM transactions r WHERE r.original_tx_id=t.id AND r.kind='REFUND') AS refunded
   FROM transactions t JOIN stores s ON s.id=t.store_id LEFT JOIN cards c ON c.id=t.card_id JOIN users au ON au.id=t.actor_user_id
   JOIN wallets w ON w.id=t.wallet_id JOIN users cu ON cu.id=w.user_id LEFT JOIN transactions o ON o.id=t.original_tx_id
   WHERE ${where} ORDER BY t.created_at DESC`;
@@ -60950,6 +61169,7 @@ async function reconciliation(ctx, actor, q) {
        COALESCE((SELECT sum(amount) FROM transactions t WHERE t.store_id=s.id AND kind='DEBIT' AND created_at >= ${RANGE_SQL} AND created_at < ${RANGE_END_SQL}),0)::bigint AS debit,
        COALESCE((SELECT sum(amount) FROM transactions t WHERE t.store_id=s.id AND kind='REFUND' AND created_at >= ${RANGE_SQL} AND created_at < ${RANGE_END_SQL}),0)::bigint AS refund,
        COALESCE((SELECT sum(amount) FROM transactions t WHERE t.store_id=s.id AND kind='BONUS' AND created_at >= ${RANGE_SQL} AND created_at < ${RANGE_END_SQL}),0)::bigint AS bonus,
+       COALESCE((SELECT sum(amount) FROM transactions t WHERE t.store_id=s.id AND kind='BONUS' AND mission_key IS NOT NULL AND created_at >= ${RANGE_SQL} AND created_at < ${RANGE_END_SQL}),0)::bigint AS reward,
        COALESCE((SELECT sum(balance) FROM wallets w WHERE w.store_id=s.id),0)::bigint AS wallets_now,
        COALESCE((SELECT sum(signed_delta) FROM ledger_entries l JOIN wallets w ON w.id=l.wallet_id WHERE w.store_id=s.id),0)::bigint AS ledger_now,
        COALESCE((SELECT sum(w.balance) FROM wallets w JOIN cards c ON c.wallet_id=w.id AND c.status='locked' WHERE w.store_id=s.id),0)::bigint AS locked_balance,
@@ -60994,6 +61214,7 @@ async function reconciliation(ctx, actor, q) {
     topup_cash: x.topup_cash,
     topup_bank: x.topup_bank,
     bonus: x.bonus,
+    reward: x.reward,
     debit: x.debit,
     refund: x.refund,
     expected_closing: expected,
@@ -61115,7 +61336,7 @@ async function getSettings(ctx, actor) {
   return {
     name: s.name,
     timezone: s.timezone,
-    settings: s.settings,
+    settings: { ...s.settings, topup_presets: presetsOf(s.settings), tiers: tiersOf(s.settings), missions: missionsOf(s.settings).map((m) => ({ ...m, ...missionText(m) })) },
     policies: { online_topup: "phase2", promotions: "pending_approval", expiry: "pending_approval", cash_refund: "pending_approval" }
   };
 }
@@ -61134,6 +61355,12 @@ async function updateSettings(ctx, actor, body2) {
     if (!Number.isInteger(n) || n < 0 || n > 100) throw new AppError("VALIDATION", "% t\u1EB7ng khi n\u1EA1p ph\u1EA3i l\xE0 s\u1ED1 nguy\xEAn t\u1EEB 0 \u0111\u1EBFn 100.");
     return n;
   };
+  const presets = (v) => {
+    if (!Array.isArray(v)) throw new AppError("VALIDATION", "M\u1EE9c n\u1EA1p nhanh kh\xF4ng h\u1EE3p l\u1EC7.");
+    const a = [...new Set(v.filter((x) => x !== "" && x != null).map((x) => lim(String(x).replace(/[.\s,]/g, ""))))].filter((x) => !!x).sort((x, y) => x - y);
+    if (!a.length || a.length > 4) throw new AppError("VALIDATION", "\u0110\u1EB7t t\u1EEB 1 \u0111\u1EBFn 4 m\u1EE9c n\u1EA1p nhanh.");
+    return a;
+  };
   const next = {
     topup_min: "topup_min" in body2 ? lim(body2.topup_min) : s.settings.topup_min,
     topup_max: "topup_max" in body2 ? lim(body2.topup_max) : s.settings.topup_max,
@@ -61142,9 +61369,13 @@ async function updateSettings(ctx, actor, body2) {
     bonus_min_topup: "bonus_min_topup" in body2 ? lim(body2.bonus_min_topup) : s.settings.bonus_min_topup,
     self_pay_enabled: "self_pay_enabled" in body2 ? body2.self_pay_enabled === true || body2.self_pay_enabled === "true" : s.settings.self_pay_enabled,
     self_pay_max: "self_pay_max" in body2 ? lim(body2.self_pay_max) : s.settings.self_pay_max,
+    topup_presets: "topup_presets" in body2 ? presets(body2.topup_presets) : s.settings.topup_presets,
+    tiers: "tiers" in body2 ? validateTiers(body2.tiers) : s.settings.tiers,
+    missions: "missions" in body2 ? validateMissions(body2.missions) : s.settings.missions,
     support_phone: "support_phone" in body2 ? typeof body2.support_phone === "string" && body2.support_phone.trim() ? body2.support_phone.trim().slice(0, 20) : null : s.settings.support_phone
   };
   if (next.topup_min && next.topup_max && next.topup_min > next.topup_max) throw new AppError("VALIDATION", "M\u1EE9c n\u1EA1p t\u1ED1i thi\u1EC3u l\u1EDBn h\u01A1n t\u1ED1i \u0111a.");
+  if (next.topup_presets && next.topup_min && next.topup_presets.some((x) => x < next.topup_min)) throw new AppError("VALIDATION", "M\u1EE9c n\u1EA1p nhanh kh\xF4ng \u0111\u01B0\u1EE3c th\u1EA5p h\u01A1n m\u1EE9c n\u1EA1p t\u1ED1i thi\u1EC3u.");
   const name = typeof body2.name === "string" && body2.name.trim() ? body2.name.trim().slice(0, 60) : s.name;
   await ctx.db.query("UPDATE stores SET name=$2, settings=$3 WHERE id=$1", [ctx.storeId, name, next]);
   await audit(ctx.db, { storeId: ctx.storeId, actorUserId: actor.userId, action: "settings.updated", requestId: actor.requestId, metadata: { before: { name: s.name, ...s.settings }, after: { name, ...next } } });
