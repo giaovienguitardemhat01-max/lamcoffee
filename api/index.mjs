@@ -30546,11 +30546,11 @@ var require_clean = __commonJS({
   "node_modules/semver/functions/clean.js"(exports, module) {
     "use strict";
     var parse2 = require_parse2();
-    var clean = (version, options) => {
+    var clean2 = (version, options) => {
       const s = parse2(version.trim().replace(/^[=v]+/, ""), options);
       return s ? s.version : null;
     };
-    module.exports = clean;
+    module.exports = clean2;
   }
 });
 
@@ -32138,7 +32138,7 @@ var require_semver2 = __commonJS({
     var identifiers = require_identifiers();
     var parse2 = require_parse2();
     var valid = require_valid();
-    var clean = require_clean();
+    var clean2 = require_clean();
     var inc = require_inc();
     var diff = require_diff();
     var major = require_major();
@@ -32177,7 +32177,7 @@ var require_semver2 = __commonJS({
     module.exports = {
       parse: parse2,
       valid,
-      clean,
+      clean: clean2,
       inc,
       diff,
       major,
@@ -58436,6 +58436,7 @@ var MESSAGES = {
   CARD_LOCKED: [409, "Th\u1EBB \u0111ang b\u1ECB kh\xF3a. Kh\xF4ng th\u1EC3 giao d\u1ECBch."],
   QR_EXPIRED: [410, "M\xE3 QR \u0111\xE3 h\u1EBFt h\u1EA1n. Nh\u1EDD kh\xE1ch m\u1EDF m\xE3 m\u1EDBi."],
   QR_INVALID: [400, "M\xE3 QR kh\xF4ng thu\u1ED9c h\u1EC7 th\u1ED1ng LAM ho\u1EB7c \u0111\xE3 \u0111\u01B0\u1EE3c s\u1EED d\u1EE5ng."],
+  MENU_CHANGED: [409, "Menu v\u1EEBa thay \u0111\u1ED5i. T\u1EA3i l\u1EA1i menu r\u1ED3i ch\u1ECDn l\u1EA1i."],
   CHECKOUT_CONSUMED: [409, "Phi\xEAn qu\xE9t n\xE0y \u0111\xE3 \u0111\u01B0\u1EE3c d\xF9ng. Vui l\xF2ng qu\xE9t l\u1EA1i m\xE3 c\u1EE7a kh\xE1ch."],
   CHECKOUT_EXPIRED: [410, "Phi\xEAn qu\xE9t \u0111\xE3 h\u1EBFt h\u1EA1n. Vui l\xF2ng qu\xE9t l\u1EA1i m\xE3 c\u1EE7a kh\xE1ch."],
   AMOUNT_INVALID: [400, "S\u1ED1 ti\u1EC1n kh\xF4ng h\u1EE3p l\u1EC7. Nh\u1EADp s\u1ED1 nguy\xEAn d\u01B0\u01A1ng (VN\u0110)."],
@@ -58604,6 +58605,161 @@ function createOtpProvider(cfg) {
   return new DevConsoleOtp(cfg.env);
 }
 
+// src/server/services/audit.ts
+var SENSITIVE = /token|otp|code_hash|secret|password|payload/i;
+async function audit(c, a) {
+  const meta = Object.fromEntries(Object.entries(a.metadata || {}).filter(([k]) => !SENSITIVE.test(k)));
+  await c.query(
+    `INSERT INTO audit_events(store_id, actor_user_id, action, target_type, target_id, request_id, ip, metadata)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+    [a.storeId ?? null, a.actorUserId ?? null, a.action, a.targetType ?? null, a.targetId ?? null, a.requestId ?? null, a.ip ?? null, meta]
+  );
+}
+
+// src/server/services/menu.ts
+var UUID = /^[0-9a-f-]{36}$/;
+var COLS = "id, category, name, price, sort_order, active";
+async function listMenu(ctx, actor, all = false) {
+  const showAll = all && actor.role === "owner";
+  const r = await ctx.db.query(
+    `SELECT ${COLS} FROM menu_items WHERE store_id=$1 ${showAll ? "" : "AND active"} ORDER BY sort_order, name`,
+    [ctx.storeId]
+  );
+  return { items: r.rows };
+}
+function clean(v, max, label) {
+  const s = typeof v === "string" ? v.trim().replace(/\s+/g, " ") : "";
+  if (!s || s.length > max) throw new AppError("VALIDATION", `${label} kh\xF4ng h\u1EE3p l\u1EC7 (1\u2013${max} k\xFD t\u1EF1).`);
+  return s;
+}
+function price(v) {
+  const n = typeof v === "number" ? v : Number(String(v ?? "").replace(/[.\s,]/g, ""));
+  if (!Number.isSafeInteger(n) || n <= 0 || n > 1e7) throw new AppError("VALIDATION", "Gi\xE1 ph\u1EA3i l\xE0 s\u1ED1 nguy\xEAn d\u01B0\u01A1ng VN\u0110 (t\u1ED1i \u0111a 10.000.000).");
+  return n;
+}
+function owner(actor) {
+  if (actor.role !== "owner") throw new AppError("FORBIDDEN");
+}
+async function createMenuItem(ctx, actor, b) {
+  owner(actor);
+  const category = clean(b.category, 40, "Nh\xF3m m\xF3n");
+  const name = clean(b.name, 60, "T\xEAn m\xF3n");
+  const p = price(b.price);
+  const so = await ctx.db.query(
+    `SELECT COALESCE((SELECT max(sort_order)+1 FROM menu_items WHERE store_id=$1 AND category=$2),
+                     (SELECT (COALESCE(max(sort_order),0)/100+1)*100 FROM menu_items WHERE store_id=$1)) AS n`,
+    [ctx.storeId, category]
+  );
+  const r = await ctx.db.query(
+    `INSERT INTO menu_items(store_id, category, name, price, sort_order) VALUES ($1,$2,$3,$4,$5) RETURNING ${COLS}`,
+    [ctx.storeId, category, name, p, so.rows[0].n]
+  );
+  await audit(ctx.db, { storeId: ctx.storeId, actorUserId: actor.userId, action: "menu.created", targetType: "menu_item", targetId: r.rows[0].id, requestId: actor.requestId, ip: actor.ip, metadata: { name, price: p } });
+  return r.rows[0];
+}
+async function updateMenuItem(ctx, actor, id, b) {
+  owner(actor);
+  if (!UUID.test(id)) throw new AppError("NOT_FOUND");
+  const cur = await ctx.db.query(`SELECT ${COLS} FROM menu_items WHERE id=$1 AND store_id=$2`, [id, ctx.storeId]);
+  const x = cur.rows[0];
+  if (!x) throw new AppError("NOT_FOUND");
+  const next = {
+    category: b.category !== void 0 ? clean(b.category, 40, "Nh\xF3m m\xF3n") : x.category,
+    name: b.name !== void 0 ? clean(b.name, 60, "T\xEAn m\xF3n") : x.name,
+    price: b.price !== void 0 ? price(b.price) : Number(x.price),
+    active: typeof b.active === "boolean" ? b.active : x.active
+  };
+  const r = await ctx.db.query(
+    `UPDATE menu_items SET category=$3, name=$4, price=$5, active=$6, updated_at=now() WHERE id=$1 AND store_id=$2 RETURNING ${COLS}`,
+    [id, ctx.storeId, next.category, next.name, next.price, next.active]
+  );
+  await audit(ctx.db, { storeId: ctx.storeId, actorUserId: actor.userId, action: "menu.updated", targetType: "menu_item", targetId: id, requestId: actor.requestId, ip: actor.ip, metadata: { name: next.name, price: next.price, old_price: Number(x.price), active: next.active } });
+  return r.rows[0];
+}
+async function deleteMenuItem(ctx, actor, id) {
+  owner(actor);
+  if (!UUID.test(id)) throw new AppError("NOT_FOUND");
+  const r = await ctx.db.query("DELETE FROM menu_items WHERE id=$1 AND store_id=$2 RETURNING name", [id, ctx.storeId]);
+  if (!r.rows[0]) throw new AppError("NOT_FOUND");
+  await audit(ctx.db, { storeId: ctx.storeId, actorUserId: actor.userId, action: "menu.deleted", targetType: "menu_item", targetId: id, requestId: actor.requestId, ip: actor.ip, metadata: { name: r.rows[0].name } });
+  return { ok: true };
+}
+function normalizeOrder(raw) {
+  if (raw == null) return null;
+  if (!Array.isArray(raw) || raw.length > 60) throw new AppError("VALIDATION", "\u0110\u01A1n m\xF3n kh\xF4ng h\u1EE3p l\u1EC7.");
+  const m = /* @__PURE__ */ new Map();
+  for (const it of raw) {
+    const id = it?.id, qty = Number(it?.qty);
+    if (typeof id !== "string" || !UUID.test(id) || !Number.isInteger(qty) || qty < 1 || qty > 99) throw new AppError("VALIDATION", "\u0110\u01A1n m\xF3n kh\xF4ng h\u1EE3p l\u1EC7.");
+    m.set(id, (m.get(id) || 0) + qty);
+  }
+  if (!m.size) return null;
+  return [...m.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([id, qty]) => ({ id, qty }));
+}
+async function priceOrder(c, storeId, order, amount) {
+  const r = await c.query("SELECT id, name, price FROM menu_items WHERE store_id=$1 AND active AND id = ANY($2::uuid[])", [storeId, order.map((o) => o.id)]);
+  const byId = new Map(r.rows.map((x) => [x.id, x]));
+  const lines = order.map((o) => {
+    const x = byId.get(o.id);
+    if (!x) throw new AppError("MENU_CHANGED", "C\xF3 m\xF3n v\u1EEBa ng\u1EEBng b\xE1n ho\u1EB7c \u0111\xE3 \u0111\u1ED5i. T\u1EA3i l\u1EA1i menu r\u1ED3i ch\u1ECDn l\u1EA1i.");
+    return { id: o.id, name: x.name, price: Number(x.price), qty: o.qty };
+  });
+  const total = lines.reduce((s, l) => s + l.price * l.qty, 0);
+  if (total !== amount) throw new AppError("MENU_CHANGED", "Gi\xE1 m\xF3n v\u1EEBa \u0111\u01B0\u1EE3c c\u1EADp nh\u1EADt. T\u1EA3i l\u1EA1i menu r\u1ED3i ki\u1EC3m tra l\u1EA1i t\u1ED5ng ti\u1EC1n.");
+  return lines;
+}
+var orderSummary = (lines) => lines.map((l) => `${l.qty}\xD7 ${l.name}`).join(", ").slice(0, 190);
+var DEFAULT_MENU = [
+  ["C\xE0 Ph\xEA Pha M\xE1y", "\u0110en (N\xF3ng/\u0110\xE1)", 32e3, 100],
+  ["C\xE0 Ph\xEA Pha M\xE1y", "N\xE2u (N\xF3ng/\u0110\xE1)", 38e3, 101],
+  ["C\xE0 Ph\xEA Pha M\xE1y", "Ph\xEA X\u1EC9u (N\xF3ng/\u0110\xE1)", 42e3, 102],
+  ["C\xE0 Ph\xEA Pha M\xE1y", "C\xE0 Ph\xEA Mu\u1ED1i", 42e3, 103],
+  ["C\xE0 Ph\xEA Pha M\xE1y", "C\xE0 Ph\xEA D\u1EEBa", 42e3, 104],
+  ["C\xE0 Ph\xEA Pha M\xE1y", "C\xE0 Ph\xEA H\u1EA1nh Nh\xE2n Machiato", 49e3, 105],
+  ["Tr\xE0 S\u1EEFa", "Olong Nguy\xEAn V\u1ECB", 49e3, 200],
+  ["Tr\xE0 S\u1EEFa", "Olong N\u01B0\u1EDBng", 52e3, 201],
+  ["Tr\xE0 S\u1EEFa", "Olong G\u1EA1o Rang", 49e3, 202],
+  ["Tr\xE0 S\u1EEFa", "Olong H\u1EA1nh Nh\xE2n S\u1EEFa D\u1EEBa", 52e3, 203],
+  ["Tr\xE0 S\u1EEFa", "H\u1ED3ng Tr\xE0 S\u1EEFa", 49e3, 204],
+  ["Tr\xE0 S\u1EEFa", "H\u1ED3ng Tr\xE0 Kem Cheese", 52e3, 205],
+  ["Tr\xE0 Tr\xE1i C\xE2y", "Tr\xE0 Qu\xFDt Lam's", 55e3, 300],
+  ["Tr\xE0 Tr\xE1i C\xE2y", "Tr\xE0 D\u1EE9a D\u1EEBa", 45e3, 301],
+  ["Tr\xE0 Tr\xE1i C\xE2y", "Tr\xE0 Hibicus H\u1EA1t Chia", 45e3, 302],
+  ["Tr\xE0 Tr\xE1i C\xE2y", "Tr\xE0 Cam \u0110\xE0o M\u1EADt Ong", 49e3, 303],
+  ["Tr\xE0 Tr\xE1i C\xE2y", "Tr\xE0 Hibicus V\u1EA3i Hoa H\u1ED3ng", 49e3, 304],
+  ["Tr\xE0 Tr\xE1i C\xE2y", "Tr\xE0 L\u1EF1u M\xE2m X\xF4i", 49e3, 305],
+  ["Tr\xE0 Tr\xE1i C\xE2y", "Tr\xE0 D\u01B0a L\u01B0\u1EDBi", 49e3, 306],
+  ["Matcha / Chocolate", "Matcha Latte (N\xF3ng/\u0110\xE1)", 49e3, 400],
+  ["Matcha / Chocolate", "Matcha Coco", 49e3, 401],
+  ["Matcha / Chocolate", "Matcha N\u01B0\u1EDBc D\u1EEBa", 49e3, 402],
+  ["Matcha / Chocolate", "Matcha Qu\xFDt V\xE0ng", 45e3, 403],
+  ["Matcha / Chocolate", "Chocolate (N\xF3ng/\u0110\xE1)", 49e3, 404],
+  ["Matcha / Chocolate", "Chocolate Kem Cheese", 49e3, 405],
+  ["Matcha / Chocolate", "Chocolate Kem D\u1EEBa Non", 49e3, 406],
+  ["N\u01B0\u1EDBc \xC9p Tr\xE1i C\xE2y", "N\u01B0\u1EDBc Cam", 42e3, 500],
+  ["N\u01B0\u1EDBc \xC9p Tr\xE1i C\xE2y", "N\u01B0\u1EDBc Th\u01A1m", 42e3, 501],
+  ["N\u01B0\u1EDBc \xC9p Tr\xE1i C\xE2y", "N\u01B0\u1EDBc D\u01B0a H\u1EA5u", 42e3, 502],
+  ["N\u01B0\u1EDBc \xC9p Tr\xE1i C\xE2y", "D\u1EEBa T\u01B0\u01A1i", 49e3, 503],
+  ["N\u01B0\u1EDBc \xC9p Tr\xE1i C\xE2y", "Cam - D\u01B0a H\u1EA5u", 45e3, 504],
+  ["N\u01B0\u1EDBc \xC9p Tr\xE1i C\xE2y", "Th\u01A1m - T\u1EAFc - H\u1EA1t Chia", 45e3, 505],
+  ["Yogurt", "Yogurt \u0110\xE1", 39e3, 600],
+  ["Yogurt", "Yogurt H\u1EA1t \u0110\xE1c", 45e3, 601],
+  ["Yogurt", "Yogurt Xo\xE0i", 55e3, 602],
+  ["Yogurt", "Yogurt Vi\u1EC7t Qu\u1EA5t", 55e3, 603],
+  ["Yogurt", "Yogurt Cam V\xE0ng", 49e3, 604],
+  ["Yogurt", "Yogurt Ph\xFAc B\u1ED3n T\u1EED", 55e3, 605],
+  ["\u0110\xE1 Xay", "Matcha D\u1EEBa Non", 55e3, 700],
+  ["\u0110\xE1 Xay", "Chocomint", 55e3, 701],
+  ["\u0110\xE1 Xay", "Kumquat \u0110\xE0o", 42e3, 702],
+  ["Sinh T\u1ED1", "Sinh T\u1ED1 B\u01A1", 49e3, 800],
+  ["Sinh T\u1ED1", "Sinh T\u1ED1 M\xE3ng C\u1EA7u", 49e3, 801]
+];
+async function seedDefaultMenu(c, storeId) {
+  for (const [category, name, price2, sort] of DEFAULT_MENU) {
+    await c.query("INSERT INTO menu_items(store_id, category, name, price, sort_order) VALUES ($1,$2,$3,$4,$5)", [storeId, category, name, price2, sort]);
+  }
+}
+
 // src/server/services/store.ts
 var DEFAULT_SETTINGS = { topup_min: null, topup_max: null, debit_max: null, support_phone: null, bonus_percent: 20, bonus_min_topup: null, self_pay_enabled: true, self_pay_max: null };
 function bonusFor(s, amount) {
@@ -58615,6 +58771,7 @@ async function ensureStore(db, name) {
   const r = await db.query("SELECT id FROM stores ORDER BY created_at LIMIT 1");
   if (r.rows[0]) return r.rows[0].id;
   const ins = await db.query("INSERT INTO stores(name, settings) VALUES ($1,$2) RETURNING id", [name, DEFAULT_SETTINGS]);
+  await seedDefaultMenu(db, ins.rows[0].id);
   return ins.rows[0].id;
 }
 async function getStore(c, storeId) {
@@ -58658,17 +58815,6 @@ function cardCode() {
 function requestHash(obj) {
   const keys = Object.keys(obj).sort();
   return sha256(JSON.stringify(keys.map((k) => [k, obj[k] ?? null])));
-}
-
-// src/server/services/audit.ts
-var SENSITIVE = /token|otp|code_hash|secret|password|payload/i;
-async function audit(c, a) {
-  const meta = Object.fromEntries(Object.entries(a.metadata || {}).filter(([k]) => !SENSITIVE.test(k)));
-  await c.query(
-    `INSERT INTO audit_events(store_id, actor_user_id, action, target_type, target_id, request_id, ip, metadata)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-    [a.storeId ?? null, a.actorUserId ?? null, a.action, a.targetType ?? null, a.targetId ?? null, a.requestId ?? null, a.ip ?? null, meta]
-  );
 }
 
 // src/server/services/accounts.ts
@@ -59997,8 +60143,8 @@ async function postTransaction(c, p) {
   const code = "GD" + String(seq.rows[0].n).padStart(6, "0");
   const tx = await c.query(
     `INSERT INTO transactions(code, wallet_id, card_id, store_id, actor_user_id, kind, amount, balance_before, balance_after,
-       idempotency_key, request_hash, payment_method, external_reference, note, original_tx_id, reason, topup_request_id, checkout_id, channel)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING id, created_at`,
+       idempotency_key, request_hash, payment_method, external_reference, note, original_tx_id, reason, topup_request_id, checkout_id, channel, items)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING id, created_at`,
     [
       code,
       p.walletId,
@@ -60018,7 +60164,8 @@ async function postTransaction(c, p) {
       p.reason ?? null,
       p.topupRequestId ?? null,
       p.checkoutId ?? null,
-      p.channel ?? "counter"
+      p.channel ?? "counter",
+      p.items ? JSON.stringify(p.items) : null
     ]
   );
   const txId = tx.rows[0].id;
@@ -60038,7 +60185,7 @@ async function postTransaction(c, p) {
   return txId;
 }
 var RECEIPT_SQL = `
-  SELECT t.id, t.code, t.kind, t.amount, t.balance_before, t.balance_after, t.status, t.payment_method, t.external_reference, t.channel,
+  SELECT t.id, t.code, t.kind, t.amount, t.balance_before, t.balance_after, t.status, t.payment_method, t.external_reference, t.channel, t.items,
          t.note, t.reason, t.created_at, t.idempotency_key, t.request_hash, t.original_tx_id, t.actor_user_id, t.wallet_id,
          c.public_code AS card_code, au.display_name AS actor_name, cu.display_name AS customer_name,
          o.code AS original_code, (SELECT r.code FROM transactions r WHERE r.original_tx_id=t.id AND r.kind='REFUND') AS refund_code,
@@ -60063,6 +60210,7 @@ function publicReceipt(t) {
     balance_after: t.balance_after,
     status: t.status,
     channel: t.channel,
+    items: t.items ?? null,
     payment_method: t.payment_method,
     external_reference: t.external_reference,
     note: t.note,
@@ -60110,7 +60258,8 @@ async function selfPay(ctx, actor, idemKey, body2) {
   const key = validateIdempotencyKey(idemKey);
   const amount = parseAmount(body2.amount);
   const note = typeof body2.note === "string" && body2.note.trim() ? body2.note.trim().slice(0, 80) : null;
-  const hash = requestHash({ op: "self_pay", amount, note });
+  const items = normalizeOrder(body2.items);
+  const hash = requestHash({ op: "self_pay", amount, note, items });
   return runIdempotent(
     ctx.db,
     actor.userId,
@@ -60130,6 +60279,8 @@ async function selfPay(ctx, actor, idemKey, body2) {
       if (!row) throw new AppError("NOT_FOUND");
       const card = await c.query("SELECT status FROM cards WHERE id=$1 FOR SHARE", [row.card_id]);
       if (card.rows[0].status !== "active") throw new AppError("CARD_LOCKED");
+      const lines = items ? await priceOrder(c, ctx.storeId, items, amount) : null;
+      const detail = [lines ? orderSummary(lines) : null, note].filter(Boolean).join(" \xB7 ");
       return postTransaction(c, {
         storeId: ctx.storeId,
         walletId: row.wallet_id,
@@ -60139,7 +60290,8 @@ async function selfPay(ctx, actor, idemKey, body2) {
         amount,
         idempotencyKey: key,
         requestHash: hash,
-        note: note ? `Kh\xE1ch t\u1EF1 thanh to\xE1n \xB7 ${note}` : "Kh\xE1ch t\u1EF1 thanh to\xE1n (QR qu\xE1n)",
+        note: detail ? `Kh\xE1ch t\u1EF1 thanh to\xE1n \xB7 ${detail}`.slice(0, 200) : "Kh\xE1ch t\u1EF1 thanh to\xE1n (QR qu\xE1n)",
+        items: lines,
         channel: "self",
         requestId: actor.requestId,
         ip: actor.ip
@@ -60172,6 +60324,7 @@ async function storeQr(ctx, actor) {
 function registerCustomerRoutes(app, ctx) {
   app.get("/api/me", async (req) => getMe(ctx, need(req), req.session.csrf_token, req.session.auth_method));
   app.post("/api/me/onboarding", async (req) => completeOnboarding(ctx, need(req), body(req)));
+  app.get("/api/menu", async (req) => listMenu(ctx, need(req), query(req).all === "1"));
   app.get("/api/me/wallet", async (req) => getWallet(ctx, need(req)));
   app.get("/api/me/transactions", async (req) => {
     const q = query(req);
@@ -60319,7 +60472,8 @@ function normalizeCommit(b) {
     payment_method = b.payment_method;
   }
   const topup_request_id = kind === "TOPUP" && typeof b.topup_request_id === "string" && /^[0-9a-f-]{36}$/.test(b.topup_request_id) ? b.topup_request_id : null;
-  return { checkout_id: b.checkout_id, kind, amount, payment_method, external_reference: str(b.external_reference, 80), note: str(b.note, 200), topup_request_id };
+  const items = kind === "DEBIT" ? normalizeOrder(b.items) : null;
+  return { checkout_id: b.checkout_id, kind, amount, payment_method, external_reference: str(b.external_reference, 80), note: str(b.note, 200), topup_request_id, items };
 }
 async function loadCheckoutForUpdate(c, ctx, actor, checkoutId) {
   const r = await c.query(
@@ -60348,12 +60502,13 @@ async function previewTx(ctx, actor, body2) {
     const cs = await loadCheckoutForUpdate(c, ctx, actor, b.checkout_id);
     if (b.kind === "DEBIT" && !cs.debit_allowed) throw new AppError("VERIFICATION_REQUIRED");
     await checkLimits(c, ctx, b.kind, b.amount);
+    const lines = b.items ? await priceOrder(c, ctx.storeId, b.items, b.amount) : null;
     const w = await c.query("SELECT balance FROM wallets WHERE id=$1", [cs.wallet_id]);
     const before = w.rows[0].balance;
     const after = b.kind === "DEBIT" ? before - b.amount : before + b.amount;
     if (after < 0) throw new AppError("INSUFFICIENT_BALANCE", void 0, { balance: before });
     const bonus = b.kind === "TOPUP" ? bonusFor((await getStore(c, ctx.storeId)).settings, b.amount) : 0;
-    return { kind: b.kind, amount: b.amount, bonus, balance_before: before, balance_after: after + bonus };
+    return { kind: b.kind, amount: b.amount, bonus, balance_before: before, balance_after: after + bonus, items: lines };
   });
 }
 async function commitTx(ctx, actor, idemKey, body2) {
@@ -60377,6 +60532,7 @@ async function commitTx(ctx, actor, idemKey, body2) {
         if (req.status !== "pending" || new Date(req.expires_at) < /* @__PURE__ */ new Date()) throw new AppError("REQUEST_NOT_PENDING");
         if (req.amount !== b.amount) throw new AppError("VALIDATION", "S\u1ED1 ti\u1EC1n kh\xF4ng kh\u1EDBp y\xEAu c\u1EA7u n\u1EA1p c\u1EE7a kh\xE1ch.");
       }
+      const lines = b.items ? await priceOrder(c, ctx.storeId, b.items, b.amount) : null;
       const txId = await postTransaction(c, {
         storeId: ctx.storeId,
         walletId: cs.wallet_id,
@@ -60388,7 +60544,8 @@ async function commitTx(ctx, actor, idemKey, body2) {
         requestHash: hash,
         paymentMethod: b.payment_method,
         externalReference: b.external_reference,
-        note: b.note,
+        note: b.note ?? (lines ? orderSummary(lines) : null),
+        items: lines,
         topupRequestId: b.topup_request_id,
         checkoutId: cs.id,
         requestId: actor.requestId,
@@ -60501,8 +60658,8 @@ function registerPosRoutes(app, ctx) {
 function requireOwner(actor) {
   if (actor.role !== "owner") throw new AppError("FORBIDDEN");
 }
-var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-var isUuid = (v) => typeof v === "string" && UUID.test(v);
+var UUID2 = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+var isUuid = (v) => typeof v === "string" && UUID2.test(v);
 var DATE = /^\d{4}-\d{2}-\d{2}$/;
 function resolveRange(q) {
   const fmt = (d) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(d);
@@ -60815,6 +60972,14 @@ async function reconciliation(ctx, actor, q) {
      GROUP BY 1, 2 ORDER BY 1`,
     [ctx.storeId, from, to]
   );
+  const top = await ctx.db.query(
+    `SELECT li->>'name' AS name, sum((li->>'qty')::int)::int AS qty, sum((li->>'qty')::int * (li->>'price')::bigint)::bigint AS revenue
+     FROM transactions t JOIN stores s ON s.id=t.store_id CROSS JOIN LATERAL jsonb_array_elements(t.items) li
+     WHERE t.store_id=$1 AND t.kind='DEBIT' AND t.items IS NOT NULL AND t.created_at >= ${RANGE_SQL} AND t.created_at < ${RANGE_END_SQL}
+       AND NOT EXISTS (SELECT 1 FROM transactions r WHERE r.original_tx_id=t.id AND r.kind='REFUND')
+     GROUP BY 1 ORDER BY qty DESC, revenue DESC LIMIT 15`,
+    [ctx.storeId, from, to]
+  );
   const pending = await ctx.db.query(
     `SELECT r.id, r.amount, r.created_at, r.expires_at, c.public_code AS card_code, u.display_name
      FROM topup_requests r JOIN wallets w ON w.id=r.wallet_id JOIN users u ON u.id=w.user_id
@@ -60841,7 +61006,8 @@ async function reconciliation(ctx, actor, q) {
     locked_balance: x.locked_balance,
     mismatched_wallets: x.mismatched_wallets,
     by_staff: byStaff.rows,
-    pending_topups: pending.rows
+    pending_topups: pending.rows,
+    top_items: top.rows
   };
 }
 var csvCell = (v) => {
@@ -61028,6 +61194,9 @@ function registerAdminRoutes(app, ctx) {
   app.patch("/api/admin/staff/:id", async (req) => updateStaff(ctx, need(req), id(req), body(req)));
   app.get("/api/admin/settings", async (req) => getSettings(ctx, need(req)));
   app.patch("/api/admin/settings", async (req) => updateSettings(ctx, need(req), body(req)));
+  app.post("/api/admin/menu", async (req) => createMenuItem(ctx, need(req), body(req)));
+  app.patch("/api/admin/menu/:id", async (req) => updateMenuItem(ctx, need(req), id(req), body(req)));
+  app.delete("/api/admin/menu/:id", async (req) => deleteMenuItem(ctx, need(req), id(req)));
   app.get("/api/admin/store-qr", async (req) => storeQr(ctx, need(req)));
   app.get("/api/admin/audit", async (req) => listAudit(ctx, need(req), { page: Number(query(req).page) }));
 }
