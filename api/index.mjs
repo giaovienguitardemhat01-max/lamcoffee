@@ -58436,6 +58436,7 @@ var MESSAGES = {
   CARD_LOCKED: [409, "Th\u1EBB \u0111ang b\u1ECB kh\xF3a. Kh\xF4ng th\u1EC3 giao d\u1ECBch."],
   QR_EXPIRED: [410, "M\xE3 QR \u0111\xE3 h\u1EBFt h\u1EA1n. Nh\u1EDD kh\xE1ch m\u1EDF m\xE3 m\u1EDBi."],
   QR_INVALID: [400, "M\xE3 QR kh\xF4ng thu\u1ED9c h\u1EC7 th\u1ED1ng LAM ho\u1EB7c \u0111\xE3 \u0111\u01B0\u1EE3c s\u1EED d\u1EE5ng."],
+  VOUCHER_INVALID: [409, "Voucher kh\xF4ng d\xF9ng \u0111\u01B0\u1EE3c (\u0111\xE3 d\xF9ng, h\u1EBFt h\u1EA1n ho\u1EB7c \u0111\u01A1n ch\u01B0a \u0111\u1EE7 m\u1EE9c t\u1ED1i thi\u1EC3u)."],
   MENU_CHANGED: [409, "Menu v\u1EEBa thay \u0111\u1ED5i. T\u1EA3i l\u1EA1i menu r\u1ED3i ch\u1ECDn l\u1EA1i."],
   CHECKOUT_CONSUMED: [409, "Phi\xEAn qu\xE9t n\xE0y \u0111\xE3 \u0111\u01B0\u1EE3c d\xF9ng. Vui l\xF2ng qu\xE9t l\u1EA1i m\xE3 c\u1EE7a kh\xE1ch."],
   CHECKOUT_EXPIRED: [410, "Phi\xEAn qu\xE9t \u0111\xE3 h\u1EBFt h\u1EA1n. Vui l\xF2ng qu\xE9t l\u1EA1i m\xE3 c\u1EE7a kh\xE1ch."],
@@ -59895,8 +59896,8 @@ async function postTransaction(c, p) {
   const code = "GD" + String(seq.rows[0].n).padStart(6, "0");
   const tx = await c.query(
     `INSERT INTO transactions(code, wallet_id, card_id, store_id, actor_user_id, kind, amount, balance_before, balance_after,
-       idempotency_key, request_hash, payment_method, external_reference, note, original_tx_id, reason, topup_request_id, checkout_id, channel, items, mission_key)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) RETURNING id, created_at`,
+       idempotency_key, request_hash, payment_method, external_reference, note, original_tx_id, reason, topup_request_id, checkout_id, channel, items, mission_key, voucher_id, discount)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23) RETURNING id, created_at`,
     [
       code,
       p.walletId,
@@ -59918,7 +59919,9 @@ async function postTransaction(c, p) {
       p.checkoutId ?? null,
       p.channel ?? "counter",
       p.items ? JSON.stringify(p.items) : null,
-      p.missionKey ?? null
+      p.missionKey ?? null,
+      p.voucherId ?? null,
+      p.discount ?? null
     ]
   );
   const txId = tx.rows[0].id;
@@ -59943,7 +59946,9 @@ var RECEIPT_SQL = `
          c.public_code AS card_code, au.display_name AS actor_name, cu.display_name AS customer_name,
          o.code AS original_code, (SELECT r.code FROM transactions r WHERE r.original_tx_id=t.id AND r.kind='REFUND') AS refund_code,
          (SELECT json_build_object('code', b.code, 'amount', b.amount, 'balance_after', b.balance_after) FROM transactions b WHERE b.original_tx_id=t.id AND b.kind='BONUS' AND b.mission_key IS NULL) AS bonus,
-         (SELECT json_agg(json_build_object('code', m.code, 'amount', m.amount, 'note', m.note, 'balance_after', m.balance_after) ORDER BY m.created_at, m.code) FROM transactions m WHERE m.original_tx_id=t.id AND m.kind='BONUS' AND m.mission_key IS NOT NULL) AS rewards
+         (SELECT json_agg(json_build_object('code', m.code, 'amount', m.amount, 'note', m.note, 'balance_after', m.balance_after) ORDER BY m.created_at, m.code) FROM transactions m WHERE m.original_tx_id=t.id AND m.kind='BONUS' AND m.mission_key IS NOT NULL) AS rewards,
+         t.discount, (SELECT json_build_object('title', vu.title, 'value', vu.value) FROM vouchers vu WHERE vu.id=t.voucher_id) AS voucher_used,
+         (SELECT json_agg(json_build_object('title', ve.title, 'value', ve.value, 'min_order', ve.min_order, 'expires_at', ve.expires_at) ORDER BY ve.created_at) FROM vouchers ve WHERE ve.earned_tx_id=t.id) AS vouchers_earned
   FROM transactions t
   LEFT JOIN cards c ON c.id=t.card_id
   JOIN users au ON au.id=t.actor_user_id
@@ -59966,6 +59971,9 @@ function publicReceipt(t) {
     channel: t.channel,
     items: t.items ?? null,
     rewards: t.rewards ?? null,
+    discount: t.discount ?? null,
+    voucher_used: t.voucher_used ?? null,
+    vouchers_earned: t.vouchers_earned ?? null,
     payment_method: t.payment_method,
     external_reference: t.external_reference,
     note: t.note,
@@ -60003,6 +60011,7 @@ async function runIdempotent(db, actorUserId, key, hash, commit) {
     if (err.code === "23505" && err.constraint === "tx_one_refund_per_original") throw new AppError("ALREADY_REFUNDED");
     if (err.code === "23505" && (err.constraint === "tx_one_bonus_per_topup" || err.constraint === "tx_one_reward_per_mission" || err.constraint === "mission_completions_pkey")) throw new AppError("CONFLICT_BALANCE");
     if (err.code === "23505" && err.constraint === "tx_one_per_topup_request") throw new AppError("REQUEST_NOT_PENDING");
+    if (err.code === "23505" && err.constraint === "tx_one_use_per_voucher") throw new AppError("VOUCHER_INVALID", "Voucher \u0111\xE3 \u0111\u01B0\u1EE3c d\xF9ng.");
     if (err.code === "23514") throw new AppError("CONFLICT_BALANCE");
     throw e;
   }
@@ -60059,10 +60068,10 @@ function validateTiers(v) {
   return ts;
 }
 var DEFAULT_MISSIONS = [
-  { key: "first_purchase", enabled: true, reward: 1e4 },
-  { key: "visits_week", enabled: true, target: 5, reward: 2e4 },
-  { key: "spend_month", enabled: true, target: 1e6, reward: 5e4 },
-  { key: "combo_month", enabled: true, target: 3, min_items: 2, reward: 3e4 }
+  { key: "first_purchase", enabled: true, reward: 1e4, reward_type: "voucher", min_order: 5e4, valid_days: 7 },
+  { key: "visits_week", enabled: true, target: 5, reward: 2e4, reward_type: "voucher", min_order: 8e4, valid_days: 7 },
+  { key: "spend_month", enabled: true, target: 1e6, reward: 5e4, reward_type: "voucher", min_order: 15e4, valid_days: 14 },
+  { key: "combo_month", enabled: true, target: 3, min_items: 2, reward: 3e4, reward_type: "voucher", min_order: 1e5, valid_days: 7 }
 ];
 var KEYS = ["first_purchase", "visits_week", "spend_month", "combo_month"];
 var missionsOf = (s) => {
@@ -60070,7 +60079,13 @@ var missionsOf = (s) => {
   return DEFAULT_MISSIONS.map((d) => ({ ...d, ...cur.find((m) => m.key === d.key) || {} }));
 };
 var fmt = (n) => new Intl.NumberFormat("vi-VN").format(n);
+function rewardText(m) {
+  return m.reward_type === "cash" ? `+${fmt(m.reward)} \u0111 v\xE0o th\u1EBB` : `Voucher gi\u1EA3m ${fmt(m.reward)} \u0111${m.min_order ? ` cho \u0111\u01A1n t\u1EEB ${fmt(m.min_order)} \u0111` : ""} \xB7 d\xF9ng trong ${m.valid_days} ng\xE0y`;
+}
 function missionText(m) {
+  return { ...missionTitle(m), reward_text: rewardText(m) };
+}
+function missionTitle(m) {
   switch (m.key) {
     case "first_purchase":
       return { title: "Ly \u0111\u1EA7u ti\xEAn b\u1EB1ng th\u1EBB", desc: "Thanh to\xE1n l\u1EA7n \u0111\u1EA7u b\u1EB1ng th\u1EBB LAM", period: "M\u1ED9t l\u1EA7n" };
@@ -60092,7 +60107,12 @@ function validateMissions(v) {
       if (!Number.isSafeInteger(k) || k < lo || k > hi) throw new AppError("VALIDATION", `${label} kh\xF4ng h\u1EE3p l\u1EC7.`);
       return k;
     };
-    const m = { key, enabled: x.enabled !== false, reward: int(x.reward ?? d.reward, 1e3, 1e6, "Ti\u1EC1n th\u01B0\u1EDFng nhi\u1EC7m v\u1EE5 (1.000 \u2013 1.000.000 \u0111)") };
+    const m = { key, enabled: x.enabled !== false, reward: int(x.reward ?? d.reward, 1e3, 1e6, "Gi\xE1 tr\u1ECB th\u01B0\u1EDFng nhi\u1EC7m v\u1EE5 (1.000 \u2013 1.000.000 \u0111)"), reward_type: x.reward_type === "cash" ? "cash" : "voucher" };
+    if (m.reward_type === "voucher") {
+      m.min_order = int(x.min_order ?? d.min_order, 0, 1e7, "\u0110\u01A1n t\u1ED1i thi\u1EC3u \u0111\u1EC3 d\xF9ng voucher");
+      m.valid_days = int(x.valid_days ?? d.valid_days, 1, 365, "S\u1ED1 ng\xE0y h\u1EA1n d\xF9ng voucher (1 \u2013 365)");
+      if (m.min_order && m.min_order <= m.reward) throw new AppError("VALIDATION", "\u0110\u01A1n t\u1ED1i thi\u1EC3u ph\u1EA3i l\u1EDBn h\u01A1n gi\xE1 tr\u1ECB voucher.");
+    }
     if (key === "visits_week") m.target = int(x.target ?? d.target, 2, 50, "S\u1ED1 l\u1EA7n gh\xE9 trong tu\u1EA7n");
     if (key === "spend_month") m.target = int(x.target ?? d.target, 1e4, 1e8, "M\u1EE9c chi ti\xEAu trong th\xE1ng");
     if (key === "combo_month") {
@@ -60142,22 +60162,31 @@ async function awardMissions(c, p) {
     if (m.done || m.progress < m.target) continue;
     const placeholder = await c.query("SELECT 1 FROM mission_completions WHERE wallet_id=$1 AND mission_key=$2 AND period=$3", [p.walletId, m.key, m.period_key]);
     if (placeholder.rows[0]) continue;
-    const txId = await postTransaction(c, {
-      storeId: p.storeId,
-      walletId: p.walletId,
-      cardId: p.cardId,
-      actorUserId: p.actorUserId,
-      kind: "BONUS",
-      amount: m.reward,
-      idempotencyKey: `${p.idempotencyKey}:m:${m.key}`,
-      requestHash: p.requestHash,
-      originalTxId: p.debitTxId,
-      missionKey: m.key,
-      note: `Th\u01B0\u1EDFng nhi\u1EC7m v\u1EE5: ${m.title}`,
-      requestId: p.requestId,
-      ip: p.ip
-    });
-    await c.query("INSERT INTO mission_completions(wallet_id, mission_key, period, tx_id, reward) VALUES ($1,$2,$3,$4,$5)", [p.walletId, m.key, m.period_key, txId, m.reward]);
+    if (m.reward_type === "cash") {
+      const txId = await postTransaction(c, {
+        storeId: p.storeId,
+        walletId: p.walletId,
+        cardId: p.cardId,
+        actorUserId: p.actorUserId,
+        kind: "BONUS",
+        amount: m.reward,
+        idempotencyKey: `${p.idempotencyKey}:m:${m.key}`,
+        requestHash: p.requestHash,
+        originalTxId: p.debitTxId,
+        missionKey: m.key,
+        note: `Th\u01B0\u1EDFng nhi\u1EC7m v\u1EE5: ${m.title}`,
+        requestId: p.requestId,
+        ip: p.ip
+      });
+      await c.query("INSERT INTO mission_completions(wallet_id, mission_key, period, tx_id, reward) VALUES ($1,$2,$3,$4,$5)", [p.walletId, m.key, m.period_key, txId, m.reward]);
+    } else {
+      const v = await c.query(
+        `INSERT INTO vouchers(store_id, wallet_id, mission_key, title, value, min_order, expires_at, earned_tx_id)
+         VALUES ($1,$2,$3,$4,$5,$6, now() + make_interval(days => $7), $8) RETURNING id`,
+        [p.storeId, p.walletId, m.key, m.title, m.reward, m.min_order || 0, m.valid_days || 7, p.debitTxId]
+      );
+      await c.query("INSERT INTO mission_completions(wallet_id, mission_key, period, voucher_id, reward) VALUES ($1,$2,$3,$4,$5)", [p.walletId, m.key, m.period_key, v.rows[0].id, m.reward]);
+    }
     out.push({ key: m.key, title: m.title, amount: m.reward });
   }
   return out;
@@ -60169,7 +60198,28 @@ async function myLoyalty(ctx, actor) {
   const tier = await walletTier(ctx.db, settings, w.rows[0].id);
   const missions = await missionProgress(ctx.db, ctx.storeId, settings, w.rows[0].id);
   const earned = await ctx.db.query("SELECT COALESCE(sum(reward),0)::bigint AS n, count(*)::int AS c FROM mission_completions WHERE wallet_id=$1", [w.rows[0].id]);
-  return { tier, tiers: tiersOf(settings), bonus_percent: settings.bonus_percent, missions, rewards_total: Number(earned.rows[0].n), rewards_count: earned.rows[0].c };
+  return { tier, tiers: tiersOf(settings), bonus_percent: settings.bonus_percent, missions, rewards_total: Number(earned.rows[0].n), rewards_count: earned.rows[0].c, vouchers: await walletVouchers(ctx.db, w.rows[0].id, true) };
+}
+var V_COLS = "id, title, value, min_order, expires_at, status, used_at, created_at";
+async function walletVouchers(c, walletId, all = false) {
+  const r = await c.query(
+    `SELECT ${V_COLS}, (status='active' AND expires_at > now()) AS usable FROM vouchers WHERE wallet_id=$1
+     ${all ? "AND (status='active' OR used_at > now() - interval '30 days') AND expires_at > now() - interval '30 days'" : "AND status='active' AND expires_at > now()"}
+     ORDER BY (status='active' AND expires_at > now()) DESC, expires_at LIMIT 30`,
+    [walletId]
+  );
+  return r.rows.map((v) => ({ ...v, value: Number(v.value), min_order: Number(v.min_order) }));
+}
+async function lockVoucher(c, walletId, voucherId, charged) {
+  const r = await c.query(`SELECT id, value, min_order, status, expires_at FROM vouchers WHERE id::text=$1 AND wallet_id=$2 FOR UPDATE`, [voucherId, walletId]);
+  const v = r.rows[0];
+  if (!v || v.status !== "active" || new Date(v.expires_at) <= /* @__PURE__ */ new Date()) throw new AppError("VOUCHER_INVALID", "Voucher \u0111\xE3 d\xF9ng ho\u1EB7c \u0111\xE3 h\u1EBFt h\u1EA1n.");
+  const value = Number(v.value), gross = charged + value;
+  if (gross < Number(v.min_order)) throw new AppError("VOUCHER_INVALID", `Voucher ch\u1EC9 d\xF9ng cho \u0111\u01A1n t\u1EEB ${fmt(Number(v.min_order))} \u0111.`);
+  return { id: v.id, value, gross };
+}
+async function markVoucherUsed(c, voucherId, txId) {
+  await c.query(`UPDATE vouchers SET status='used', used_tx_id=$2, used_at=now() WHERE id=$1`, [voucherId, txId]);
 }
 
 // src/server/routes/util.ts
@@ -60558,7 +60608,8 @@ async function selfPay(ctx, actor, idemKey, body2) {
   const amount = parseAmount(body2.amount);
   const note = typeof body2.note === "string" && body2.note.trim() ? body2.note.trim().slice(0, 80) : null;
   const items = normalizeOrder(body2.items);
-  const hash = requestHash({ op: "self_pay", amount, note, items });
+  const voucherId = typeof body2.voucher_id === "string" && /^[0-9a-f-]{36}$/.test(body2.voucher_id) ? body2.voucher_id : null;
+  const hash = requestHash({ op: "self_pay", amount, note, items, voucherId });
   return runIdempotent(
     ctx.db,
     actor.userId,
@@ -60578,8 +60629,9 @@ async function selfPay(ctx, actor, idemKey, body2) {
       if (!row) throw new AppError("NOT_FOUND");
       const card = await c.query("SELECT status FROM cards WHERE id=$1 FOR SHARE", [row.card_id]);
       if (card.rows[0].status !== "active") throw new AppError("CARD_LOCKED");
-      const lines = items ? await priceOrder(c, ctx.storeId, items, amount) : null;
-      const detail = [lines ? orderSummary(lines) : null, note].filter(Boolean).join(" \xB7 ");
+      const vc = voucherId ? await lockVoucher(c, row.wallet_id, voucherId, amount) : null;
+      const lines = items ? await priceOrder(c, ctx.storeId, items, vc ? vc.gross : amount) : null;
+      const detail = [lines ? orderSummary(lines) : null, vc ? `Voucher \u2212${vc.value}` : null, note].filter(Boolean).join(" \xB7 ");
       const txId = await postTransaction(c, {
         storeId: ctx.storeId,
         walletId: row.wallet_id,
@@ -60591,10 +60643,13 @@ async function selfPay(ctx, actor, idemKey, body2) {
         requestHash: hash,
         note: detail ? `Kh\xE1ch t\u1EF1 thanh to\xE1n \xB7 ${detail}`.slice(0, 200) : "Kh\xE1ch t\u1EF1 thanh to\xE1n (QR qu\xE1n)",
         items: lines,
+        voucherId: vc?.id ?? null,
+        discount: vc?.value ?? null,
         channel: "self",
         requestId: actor.requestId,
         ip: actor.ip
       });
+      if (vc) await markVoucherUsed(c, vc.id, txId);
       await awardMissions(c, { storeId: ctx.storeId, walletId: row.wallet_id, cardId: row.card_id, actorUserId: actor.userId, debitTxId: txId, idempotencyKey: key, requestHash: hash, requestId: actor.requestId, ip: actor.ip });
       return txId;
     })
@@ -60684,6 +60739,7 @@ async function checkoutView(ctx, actor, checkoutId) {
   const tier = await walletTier(ctx.db, settings, x.wallet_id);
   return {
     tier: { name: tier.name, level: tier.level, extra_percent: tier.extra_percent, total_topup: tier.total_topup },
+    vouchers: await walletVouchers(ctx.db, x.wallet_id),
     checkout_id: x.id,
     method: x.method,
     debit_allowed: x.debit_allowed,
@@ -60780,7 +60836,8 @@ function normalizeCommit(b) {
   }
   const topup_request_id = kind === "TOPUP" && typeof b.topup_request_id === "string" && /^[0-9a-f-]{36}$/.test(b.topup_request_id) ? b.topup_request_id : null;
   const items = kind === "DEBIT" ? normalizeOrder(b.items) : null;
-  return { checkout_id: b.checkout_id, kind, amount, payment_method, external_reference: str(b.external_reference, 80), note: str(b.note, 200), topup_request_id, items };
+  const voucher_id = kind === "DEBIT" && typeof b.voucher_id === "string" && /^[0-9a-f-]{36}$/.test(b.voucher_id) ? b.voucher_id : null;
+  return { checkout_id: b.checkout_id, kind, amount, payment_method, external_reference: str(b.external_reference, 80), note: str(b.note, 200), topup_request_id, items, voucher_id };
 }
 async function loadCheckoutForUpdate(c, ctx, actor, checkoutId) {
   const r = await c.query(
@@ -60809,14 +60866,15 @@ async function previewTx(ctx, actor, body2) {
     const cs = await loadCheckoutForUpdate(c, ctx, actor, b.checkout_id);
     if (b.kind === "DEBIT" && !cs.debit_allowed) throw new AppError("VERIFICATION_REQUIRED");
     await checkLimits(c, ctx, b.kind, b.amount);
-    const lines = b.items ? await priceOrder(c, ctx.storeId, b.items, b.amount) : null;
+    const vc = b.voucher_id ? await lockVoucher(c, cs.wallet_id, b.voucher_id, b.amount) : null;
+    const lines = b.items ? await priceOrder(c, ctx.storeId, b.items, vc ? vc.gross : b.amount) : null;
     const w = await c.query("SELECT balance FROM wallets WHERE id=$1", [cs.wallet_id]);
     const before = w.rows[0].balance;
     const after = b.kind === "DEBIT" ? before - b.amount : before + b.amount;
     if (after < 0) throw new AppError("INSUFFICIENT_BALANCE", void 0, { balance: before });
     const tb = b.kind === "TOPUP" ? topupBonus((await getStore(c, ctx.storeId)).settings, b.amount, await totalTopup(c, cs.wallet_id)) : null;
     const bonus = tb ? tb.amount : 0;
-    return { kind: b.kind, amount: b.amount, bonus, bonus_percent: tb?.percent ?? 0, tier_after: tb ? tb.tier.name : null, balance_before: before, balance_after: after + bonus, items: lines };
+    return { kind: b.kind, amount: b.amount, bonus, bonus_percent: tb?.percent ?? 0, tier_after: tb ? tb.tier.name : null, balance_before: before, balance_after: after + bonus, items: lines, discount: vc?.value ?? null, gross: vc?.gross ?? null };
   });
 }
 async function commitTx(ctx, actor, idemKey, body2) {
@@ -60840,7 +60898,8 @@ async function commitTx(ctx, actor, idemKey, body2) {
         if (req.status !== "pending" || new Date(req.expires_at) < /* @__PURE__ */ new Date()) throw new AppError("REQUEST_NOT_PENDING");
         if (req.amount !== b.amount) throw new AppError("VALIDATION", "S\u1ED1 ti\u1EC1n kh\xF4ng kh\u1EDBp y\xEAu c\u1EA7u n\u1EA1p c\u1EE7a kh\xE1ch.");
       }
-      const lines = b.items ? await priceOrder(c, ctx.storeId, b.items, b.amount) : null;
+      const vc = b.voucher_id ? await lockVoucher(c, cs.wallet_id, b.voucher_id, b.amount) : null;
+      const lines = b.items ? await priceOrder(c, ctx.storeId, b.items, vc ? vc.gross : b.amount) : null;
       const topupBefore = b.kind === "TOPUP" ? await totalTopup(c, cs.wallet_id) : 0;
       const txId = await postTransaction(c, {
         storeId: ctx.storeId,
@@ -60853,8 +60912,10 @@ async function commitTx(ctx, actor, idemKey, body2) {
         requestHash: hash,
         paymentMethod: b.payment_method,
         externalReference: b.external_reference,
-        note: b.note ?? (lines ? orderSummary(lines) : null),
+        note: [b.note ?? (lines ? orderSummary(lines) : null), vc ? `Voucher \u2212${vc.value}` : null].filter(Boolean).join(" \xB7 ").slice(0, 200) || null,
         items: lines,
+        voucherId: vc?.id ?? null,
+        discount: vc?.value ?? null,
         topupRequestId: b.topup_request_id,
         checkoutId: cs.id,
         requestId: actor.requestId,
@@ -60881,6 +60942,7 @@ async function commitTx(ctx, actor, idemKey, body2) {
           });
         }
       }
+      if (vc) await markVoucherUsed(c, vc.id, txId);
       if (b.kind === "DEBIT") await awardMissions(c, { storeId: ctx.storeId, walletId: cs.wallet_id, cardId: cs.card_id, actorUserId: actor.userId, debitTxId: txId, idempotencyKey: key, requestHash: hash, requestId: actor.requestId, ip: actor.ip });
       await c.query("UPDATE checkout_sessions SET consumed_at=now() WHERE id=$1", [cs.id]);
       if (b.topup_request_id) await c.query(`UPDATE topup_requests SET status='confirmed', confirmed_tx_id=$2 WHERE id=$1`, [b.topup_request_id, txId]);
@@ -61016,6 +61078,7 @@ async function dashboard(ctx, actor, q) {
        COALESCE(sum(t.amount) FILTER (WHERE t.kind='REFUND'),0)::bigint AS refund,
        COALESCE(sum(t.amount) FILTER (WHERE t.kind='BONUS'),0)::bigint AS bonus,
        COALESCE(sum(t.amount) FILTER (WHERE t.kind='BONUS' AND t.mission_key IS NOT NULL),0)::bigint AS reward,
+       COALESCE(sum(t.discount) FILTER (WHERE t.kind='DEBIT'),0)::bigint AS discount, count(*) FILTER (WHERE t.voucher_id IS NOT NULL)::int AS vouchers_used,
        count(*)::int AS tx_count
      FROM stores s LEFT JOIN transactions t ON t.store_id=s.id AND t.created_at >= ${RANGE_SQL} AND t.created_at < ${RANGE_END_SQL}
      WHERE s.id=$1`,
@@ -61048,7 +61111,7 @@ async function dashboard(ctx, actor, q) {
   const s = sums.rows[0], t = totals.rows[0];
   return {
     range: { from, to },
-    kpi: { topup: s.topup, bonus: s.bonus, reward: s.reward, debit: s.debit, refund: s.refund, net_usage: s.debit - s.refund, tx_count: s.tx_count, total_balance: t.balance, members: t.members, new_members: t.new_members },
+    kpi: { topup: s.topup, bonus: s.bonus, reward: s.reward, discount: s.discount, vouchers_used: s.vouchers_used, debit: s.debit, refund: s.refund, net_usage: s.debit - s.refund, tx_count: s.tx_count, total_balance: t.balance, members: t.members, new_members: t.new_members },
     series: series.rows,
     latest: latest.rows
   };
