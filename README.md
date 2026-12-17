@@ -1,12 +1,9 @@
-# LAM COFFEE — Bản demo web
+# LAM COFFEE — bản đầy đủ (máy chủ + database)
 
-**Ưu đãi hiện tại: tặng 20% mỗi lần nạp** (chủ quán chỉnh được trong Cài đặt).
+Thư mục được tạo tự động từ repo mã nguồn (`npm run build:deploy`). Không sửa tay.
 
-Bản demo tĩnh của Web App thẻ thành viên trả trước LAM COFFEE: đúng giao diện thật, máy chủ được giả lập trong trình duyệt, dữ liệu lưu trên trình duyệt của máy đang dùng. **Không giao dịch tiền thật, không gửi SMS thật.**
-
-- Trang chủ giới thiệu thẻ → bấm **Đăng nhập**: số điện thoại + mật khẩu (lần đầu mật khẩu = số điện thoại, sau đó bắt đổi). Ví dụ `0911230129` / `0911230129`.
-- Thanh "Vào nhanh" ở trên cùng để đổi vai trò trên cùng một máy.
-
-Deploy Vercel: Import repo này, Framework Preset = Other, bấm Deploy (không cần build).
-
-Mã nguồn đầy đủ (máy chủ Node.js + PostgreSQL, kiểm thử) nằm ở repo `trangchu`, thư mục `lam-coffee/`, nhánh `claude/wizardly-fermat-9c0i3m`. File trong repo này được build bằng `npm run build:demo` từ mã nguồn đó.
+Cấu hình trên Vercel (Settings → Environment Variables):
+- `DATABASE_URL`: chuỗi kết nối Postgres (tự có khi tạo Neon trong Vercel → Storage)
+- `NODE_ENV` = `production`
+- `PUBLIC_URL` = địa chỉ web, ví dụ `https://lamcoffee.vercel.app`
+- `OWNER_PHONE` = số điện thoại chủ quán (tạo tài khoản chủ lần đầu; mật khẩu ban đầu = số điện thoại)
