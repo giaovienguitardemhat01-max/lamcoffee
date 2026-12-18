@@ -58697,18 +58697,6 @@ function normalizeOrder(raw) {
   if (!m.size) return null;
   return [...m.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([id, qty]) => ({ id, qty }));
 }
-async function priceOrder(c, storeId, order, amount) {
-  const r = await c.query("SELECT id, name, price FROM menu_items WHERE store_id=$1 AND active AND id = ANY($2::uuid[])", [storeId, order.map((o) => o.id)]);
-  const byId = new Map(r.rows.map((x) => [x.id, x]));
-  const lines = order.map((o) => {
-    const x = byId.get(o.id);
-    if (!x) throw new AppError("MENU_CHANGED", "C\xF3 m\xF3n v\u1EEBa ng\u1EEBng b\xE1n ho\u1EB7c \u0111\xE3 \u0111\u1ED5i. T\u1EA3i l\u1EA1i menu r\u1ED3i ch\u1ECDn l\u1EA1i.");
-    return { id: o.id, name: x.name, price: Number(x.price), qty: o.qty };
-  });
-  const total = lines.reduce((s, l) => s + l.price * l.qty, 0);
-  if (total !== amount) throw new AppError("MENU_CHANGED", "Gi\xE1 m\xF3n v\u1EEBa \u0111\u01B0\u1EE3c c\u1EADp nh\u1EADt. T\u1EA3i l\u1EA1i menu r\u1ED3i ki\u1EC3m tra l\u1EA1i t\u1ED5ng ti\u1EC1n.");
-  return lines;
-}
 var orderSummary = (lines) => lines.map((l) => `${l.qty}\xD7 ${l.name}`).join(", ").slice(0, 190);
 var DEFAULT_MENU = [
   ["C\xE0 Ph\xEA Pha M\xE1y", "\u0110en (N\xF3ng/\u0110\xE1)", 32e3, 100],
@@ -58803,6 +58791,11 @@ async function seedDefaultMenu(c, storeId) {
 
 // src/server/services/store.ts
 var DEFAULT_SETTINGS = { topup_min: 1e6, topup_max: null, debit_max: null, support_phone: null, bonus_percent: 20, bonus_min_topup: null, self_pay_enabled: true, self_pay_max: null };
+var todayVN = (d = /* @__PURE__ */ new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(d);
+var promoActive = (s, now = /* @__PURE__ */ new Date()) => s.bonus_percent > 0 && (!s.bonus_until || todayVN(now) <= s.bonus_until);
+var activeBonusPercent = (s) => promoActive(s) ? s.bonus_percent : 0;
+var DEFAULT_SIDE_CATEGORIES = ["Topping", "B\xE1nh & b\xE1nh bao", "\u0102n v\u1EB7t"];
+var sideCategoriesOf = (s) => Array.isArray(s.side_categories) ? s.side_categories : DEFAULT_SIDE_CATEGORIES;
 var DEFAULT_TOPUP_PRESETS = [1e6, 2e6, 5e6];
 var presetsOf = (s) => Array.isArray(s.topup_presets) && s.topup_presets.length ? s.topup_presets : DEFAULT_TOPUP_PRESETS;
 async function ensureStore(db, name) {
@@ -59948,7 +59941,7 @@ var RECEIPT_SQL = `
          (SELECT json_build_object('code', b.code, 'amount', b.amount, 'balance_after', b.balance_after) FROM transactions b WHERE b.original_tx_id=t.id AND b.kind='BONUS' AND b.mission_key IS NULL) AS bonus,
          (SELECT json_agg(json_build_object('code', m.code, 'amount', m.amount, 'note', m.note, 'balance_after', m.balance_after) ORDER BY m.created_at, m.code) FROM transactions m WHERE m.original_tx_id=t.id AND m.kind='BONUS' AND m.mission_key IS NOT NULL) AS rewards,
          t.discount, (SELECT json_build_object('title', vu.title, 'value', vu.value) FROM vouchers vu WHERE vu.id=t.voucher_id) AS voucher_used,
-         (SELECT json_agg(json_build_object('title', ve.title, 'value', ve.value, 'min_order', ve.min_order, 'expires_at', ve.expires_at) ORDER BY ve.created_at) FROM vouchers ve WHERE ve.earned_tx_id=t.id) AS vouchers_earned
+         (SELECT json_agg(json_build_object('title', ve.title, 'value', ve.value, 'min_order', ve.min_order, 'expires_at', ve.expires_at, 'kind', ve.kind, 'percent', ve.percent) ORDER BY ve.created_at) FROM vouchers ve WHERE ve.earned_tx_id=t.id) AS vouchers_earned
   FROM transactions t
   LEFT JOIN cards c ON c.id=t.card_id
   JOIN users au ON au.id=t.actor_user_id
@@ -60021,8 +60014,8 @@ async function runIdempotent(db, actorUserId, key, hash, commit) {
 var DEFAULT_TIERS = [
   { name: "Th\xE0nh vi\xEAn", min_topup: 0, extra_percent: 0 },
   { name: "B\u1EA1c", min_topup: 3e6, extra_percent: 2 },
-  { name: "V\xE0ng", min_topup: 1e7, extra_percent: 5 },
-  { name: "Kim c\u01B0\u01A1ng", min_topup: 3e7, extra_percent: 8 }
+  { name: "V\xE0ng", min_topup: 1e7, extra_percent: 3 },
+  { name: "Kim c\u01B0\u01A1ng", min_topup: 3e7, extra_percent: 5 }
 ];
 var tiersOf = (s) => Array.isArray(s.tiers) && s.tiers.length ? s.tiers : DEFAULT_TIERS;
 function tierFor(s, totalTopup2) {
@@ -60049,7 +60042,7 @@ async function walletTier(c, s, walletId) {
 }
 function topupBonus(s, amount, totalBefore) {
   const tier = tierFor(s, totalBefore + amount);
-  const base = s.bonus_percent > 0 && !(s.bonus_min_topup && amount < s.bonus_min_topup) ? s.bonus_percent : 0;
+  const base = promoActive(s) && !(s.bonus_min_topup && amount < s.bonus_min_topup) ? s.bonus_percent : 0;
   const pct = base + (tier.extra_percent || 0);
   return { amount: pct > 0 ? Math.floor(amount * pct / 100) : 0, percent: pct, base_percent: base, tier };
 }
@@ -60071,7 +60064,7 @@ var DEFAULT_MISSIONS = [
   { key: "first_purchase", enabled: true, reward: 1e4, reward_type: "voucher", min_order: 5e4, valid_days: 7 },
   { key: "visits_week", enabled: true, target: 5, reward: 2e4, reward_type: "voucher", min_order: 8e4, valid_days: 7 },
   { key: "spend_month", enabled: true, target: 1e6, reward: 5e4, reward_type: "voucher", min_order: 15e4, valid_days: 14 },
-  { key: "combo_month", enabled: true, target: 3, min_items: 2, reward: 3e4, reward_type: "voucher", min_order: 1e5, valid_days: 7 }
+  { key: "combo_month", enabled: true, target: 3, min_items: 2, reward: 25e3, reward_type: "side", percent: 50, min_order: 0, valid_days: 7 }
 ];
 var KEYS = ["first_purchase", "visits_week", "spend_month", "combo_month"];
 var missionsOf = (s) => {
@@ -60080,7 +60073,9 @@ var missionsOf = (s) => {
 };
 var fmt = (n) => new Intl.NumberFormat("vi-VN").format(n);
 function rewardText(m) {
-  return m.reward_type === "cash" ? `+${fmt(m.reward)} \u0111 v\xE0o th\u1EBB` : `Voucher gi\u1EA3m ${fmt(m.reward)} \u0111${m.min_order ? ` cho \u0111\u01A1n t\u1EEB ${fmt(m.min_order)} \u0111` : ""} \xB7 d\xF9ng trong ${m.valid_days} ng\xE0y`;
+  if (m.reward_type === "cash") return `+${fmt(m.reward)} \u0111 v\xE0o th\u1EBB`;
+  if (m.reward_type === "side") return `Voucher gi\u1EA3m ${m.percent}% m\xF3n \u0103n k\xE8m (t\u1ED1i \u0111a ${fmt(m.reward)} \u0111) \xB7 d\xF9ng trong ${m.valid_days} ng\xE0y`;
+  return `Voucher gi\u1EA3m ${fmt(m.reward)} \u0111${m.min_order ? ` cho \u0111\u01A1n t\u1EEB ${fmt(m.min_order)} \u0111` : ""} \xB7 d\xF9ng trong ${m.valid_days} ng\xE0y`;
 }
 function missionText(m) {
   return { ...missionTitle(m), reward_text: rewardText(m) };
@@ -60107,7 +60102,12 @@ function validateMissions(v) {
       if (!Number.isSafeInteger(k) || k < lo || k > hi) throw new AppError("VALIDATION", `${label} kh\xF4ng h\u1EE3p l\u1EC7.`);
       return k;
     };
-    const m = { key, enabled: x.enabled !== false, reward: int(x.reward ?? d.reward, 1e3, 1e6, "Gi\xE1 tr\u1ECB th\u01B0\u1EDFng nhi\u1EC7m v\u1EE5 (1.000 \u2013 1.000.000 \u0111)"), reward_type: x.reward_type === "cash" ? "cash" : "voucher" };
+    const m = { key, enabled: x.enabled !== false, reward: int(x.reward ?? d.reward, 1e3, 1e6, "Gi\xE1 tr\u1ECB th\u01B0\u1EDFng nhi\u1EC7m v\u1EE5 (1.000 \u2013 1.000.000 \u0111)"), reward_type: x.reward_type === "cash" ? "cash" : x.reward_type === "side" ? "side" : "voucher" };
+    if (m.reward_type === "side") {
+      m.percent = int(x.percent ?? d.percent ?? 50, 1, 100, "% gi\u1EA3m m\xF3n \u0103n k\xE8m (1 \u2013 100)");
+      m.valid_days = int(x.valid_days ?? d.valid_days, 1, 365, "S\u1ED1 ng\xE0y h\u1EA1n d\xF9ng voucher (1 \u2013 365)");
+      m.min_order = int(x.min_order ?? 0, 0, 1e7, "\u0110\u01A1n t\u1ED1i thi\u1EC3u \u0111\u1EC3 d\xF9ng voucher");
+    }
     if (m.reward_type === "voucher") {
       m.min_order = int(x.min_order ?? d.min_order, 0, 1e7, "\u0110\u01A1n t\u1ED1i thi\u1EC3u \u0111\u1EC3 d\xF9ng voucher");
       m.valid_days = int(x.valid_days ?? d.valid_days, 1, 365, "S\u1ED1 ng\xE0y h\u1EA1n d\xF9ng voucher (1 \u2013 365)");
@@ -60181,9 +60181,9 @@ async function awardMissions(c, p) {
       await c.query("INSERT INTO mission_completions(wallet_id, mission_key, period, tx_id, reward) VALUES ($1,$2,$3,$4,$5)", [p.walletId, m.key, m.period_key, txId, m.reward]);
     } else {
       const v = await c.query(
-        `INSERT INTO vouchers(store_id, wallet_id, mission_key, title, value, min_order, expires_at, earned_tx_id)
-         VALUES ($1,$2,$3,$4,$5,$6, now() + make_interval(days => $7), $8) RETURNING id`,
-        [p.storeId, p.walletId, m.key, m.title, m.reward, m.min_order || 0, m.valid_days || 7, p.debitTxId]
+        `INSERT INTO vouchers(store_id, wallet_id, mission_key, title, value, min_order, expires_at, earned_tx_id, kind, percent)
+         VALUES ($1,$2,$3,$4,$5,$6, now() + make_interval(days => $7), $8, $9, $10) RETURNING id`,
+        [p.storeId, p.walletId, m.key, m.title, m.reward, m.min_order || 0, m.valid_days || 7, p.debitTxId, m.reward_type === "side" ? "side" : "order", m.reward_type === "side" ? m.percent : null]
       );
       await c.query("INSERT INTO mission_completions(wallet_id, mission_key, period, voucher_id, reward) VALUES ($1,$2,$3,$4,$5)", [p.walletId, m.key, m.period_key, v.rows[0].id, m.reward]);
     }
@@ -60198,9 +60198,9 @@ async function myLoyalty(ctx, actor) {
   const tier = await walletTier(ctx.db, settings, w.rows[0].id);
   const missions = await missionProgress(ctx.db, ctx.storeId, settings, w.rows[0].id);
   const earned = await ctx.db.query("SELECT COALESCE(sum(reward),0)::bigint AS n, count(*)::int AS c FROM mission_completions WHERE wallet_id=$1", [w.rows[0].id]);
-  return { tier, tiers: tiersOf(settings), bonus_percent: settings.bonus_percent, missions, rewards_total: Number(earned.rows[0].n), rewards_count: earned.rows[0].c, vouchers: await walletVouchers(ctx.db, w.rows[0].id, true) };
+  return { tier, tiers: tiersOf(settings), bonus_percent: activeBonusPercent(settings), bonus_until: settings.bonus_until ?? null, missions, rewards_total: Number(earned.rows[0].n), rewards_count: earned.rows[0].c, vouchers: await walletVouchers(ctx.db, w.rows[0].id, true) };
 }
-var V_COLS = "id, title, value, min_order, expires_at, status, used_at, created_at";
+var V_COLS = "id, title, value, min_order, expires_at, status, used_at, created_at, kind, percent";
 async function walletVouchers(c, walletId, all = false) {
   const r = await c.query(
     `SELECT ${V_COLS}, (status='active' AND expires_at > now()) AS usable FROM vouchers WHERE wallet_id=$1
@@ -60210,13 +60210,40 @@ async function walletVouchers(c, walletId, all = false) {
   );
   return r.rows.map((v) => ({ ...v, value: Number(v.value), min_order: Number(v.min_order) }));
 }
-async function lockVoucher(c, walletId, voucherId, charged) {
-  const r = await c.query(`SELECT id, value, min_order, status, expires_at FROM vouchers WHERE id::text=$1 AND wallet_id=$2 FOR UPDATE`, [voucherId, walletId]);
+async function priceWithVoucher(c, storeId, walletId, items, voucherId, charged) {
+  let lines = null;
+  if (items) {
+    const r2 = await c.query("SELECT id, name, price, category FROM menu_items WHERE store_id=$1 AND active AND id = ANY($2::uuid[])", [storeId, items.map((o) => o.id)]);
+    const byId = new Map(r2.rows.map((x) => [x.id, x]));
+    lines = items.map((o) => {
+      const x = byId.get(o.id);
+      if (!x) throw new AppError("MENU_CHANGED", "C\xF3 m\xF3n v\u1EEBa ng\u1EEBng b\xE1n ho\u1EB7c \u0111\xE3 \u0111\u1ED5i. T\u1EA3i l\u1EA1i menu r\u1ED3i ch\u1ECDn l\u1EA1i.");
+      return { id: o.id, name: x.name, price: Number(x.price), qty: o.qty, category: x.category };
+    });
+  }
+  const total = lines ? lines.reduce((s, l) => s + l.price * l.qty, 0) : null;
+  const strip = (ls) => ls ? ls.map(({ category: _c, ...l }) => l) : null;
+  if (!voucherId) {
+    if (total !== null && total !== charged) throw new AppError("MENU_CHANGED", "Gi\xE1 m\xF3n v\u1EEBa \u0111\u01B0\u1EE3c c\u1EADp nh\u1EADt. T\u1EA3i l\u1EA1i menu r\u1ED3i ki\u1EC3m tra l\u1EA1i t\u1ED5ng ti\u1EC1n.");
+    return { lines: strip(lines), vc: null };
+  }
+  const r = await c.query(`SELECT id, value, min_order, status, expires_at, kind, percent FROM vouchers WHERE id::text=$1 AND wallet_id=$2 FOR UPDATE`, [voucherId, walletId]);
   const v = r.rows[0];
   if (!v || v.status !== "active" || new Date(v.expires_at) <= /* @__PURE__ */ new Date()) throw new AppError("VOUCHER_INVALID", "Voucher \u0111\xE3 d\xF9ng ho\u1EB7c \u0111\xE3 h\u1EBFt h\u1EA1n.");
-  const value = Number(v.value), gross = charged + value;
+  let discount;
+  if (v.kind === "side") {
+    if (!lines) throw new AppError("VOUCHER_INVALID", "Voucher m\xF3n \u0103n k\xE8m: h\xE3y ch\u1ECDn m\xF3n tr\xEAn menu \u0111\u1EC3 h\u1EC7 th\u1ED1ng t\xEDnh ph\u1EA7n gi\u1EA3m.");
+    const { settings } = await getStore(c, storeId);
+    const cats = sideCategoriesOf(settings);
+    const side = lines.filter((l) => cats.includes(l.category)).reduce((s, l) => s + l.price * l.qty, 0);
+    if (!side) throw new AppError("VOUCHER_INVALID", "\u0110\u01A1n ch\u01B0a c\xF3 m\xF3n \u0103n k\xE8m (b\xE1nh, \u0103n v\u1EB7t, topping) \u0111\u1EC3 d\xF9ng voucher n\xE0y.");
+    discount = Math.min(Number(v.value), Math.floor(side * Number(v.percent) / 100));
+  } else discount = Number(v.value);
+  const gross = total ?? charged + discount;
   if (gross < Number(v.min_order)) throw new AppError("VOUCHER_INVALID", `Voucher ch\u1EC9 d\xF9ng cho \u0111\u01A1n t\u1EEB ${fmt(Number(v.min_order))} \u0111.`);
-  return { id: v.id, value, gross };
+  if (discount >= gross) throw new AppError("VOUCHER_INVALID", "\u0110\u01A1n ph\u1EA3i l\u1EDBn h\u01A1n gi\xE1 tr\u1ECB voucher.");
+  if (gross - discount !== charged) throw new AppError("MENU_CHANGED", "Gi\xE1 m\xF3n ho\u1EB7c voucher v\u1EEBa thay \u0111\u1ED5i. T\u1EA3i l\u1EA1i r\u1ED3i ki\u1EC3m tra l\u1EA1i t\u1ED5ng ti\u1EC1n.");
+  return { lines: strip(lines), vc: { id: v.id, value: discount, gross } };
 }
 async function markVoucherUsed(c, voucherId, txId) {
   await c.query(`UPDATE vouchers SET status='used', used_tx_id=$2, used_at=now() WHERE id=$1`, [voucherId, txId]);
@@ -60241,7 +60268,8 @@ function registerAuthRoutes(app, ctx) {
     return {
       store_name: store.name,
       support_phone: store.settings.support_phone,
-      bonus_percent: store.settings.bonus_percent,
+      bonus_percent: activeBonusPercent(store.settings),
+      bonus_until: store.settings.bonus_until ?? null,
       bonus_min_topup: store.settings.bonus_min_topup,
       self_pay_enabled: store.settings.self_pay_enabled,
       topup_min: store.settings.topup_min,
@@ -60475,7 +60503,7 @@ async function getMe(ctx, actor, csrf, authMethod = "otp") {
     roles,
     active_role: actor.role,
     permissions: actor.role === "customer" ? [] : permissions,
-    store: { name: store.name, support_phone: store.settings.support_phone, bonus_percent: store.settings.bonus_percent, bonus_min_topup: store.settings.bonus_min_topup, self_pay_enabled: store.settings.self_pay_enabled, self_pay_max: store.settings.self_pay_max ?? store.settings.debit_max, topup_min: store.settings.topup_min, topup_max: store.settings.topup_max, topup_presets: presetsOf(store.settings), tiers: tiersOf(store.settings), bank_transfer: !!bankOf(store.settings) },
+    store: { name: store.name, support_phone: store.settings.support_phone, bonus_percent: activeBonusPercent(store.settings), bonus_until: store.settings.bonus_until ?? null, side_categories: sideCategoriesOf(store.settings), bonus_min_topup: store.settings.bonus_min_topup, self_pay_enabled: store.settings.self_pay_enabled, self_pay_max: store.settings.self_pay_max ?? store.settings.debit_max, topup_min: store.settings.topup_min, topup_max: store.settings.topup_max, topup_presets: presetsOf(store.settings), tiers: tiersOf(store.settings), bank_transfer: !!bankOf(store.settings) },
     csrf_token: csrf
   };
 }
@@ -60629,8 +60657,7 @@ async function selfPay(ctx, actor, idemKey, body2) {
       if (!row) throw new AppError("NOT_FOUND");
       const card = await c.query("SELECT status FROM cards WHERE id=$1 FOR SHARE", [row.card_id]);
       if (card.rows[0].status !== "active") throw new AppError("CARD_LOCKED");
-      const vc = voucherId ? await lockVoucher(c, row.wallet_id, voucherId, amount) : null;
-      const lines = items ? await priceOrder(c, ctx.storeId, items, vc ? vc.gross : amount) : null;
+      const { lines, vc } = await priceWithVoucher(c, ctx.storeId, row.wallet_id, items, voucherId, amount);
       const detail = [lines ? orderSummary(lines) : null, vc ? `Voucher \u2212${vc.value}` : null, note].filter(Boolean).join(" \xB7 ");
       const txId = await postTransaction(c, {
         storeId: ctx.storeId,
@@ -60866,8 +60893,7 @@ async function previewTx(ctx, actor, body2) {
     const cs = await loadCheckoutForUpdate(c, ctx, actor, b.checkout_id);
     if (b.kind === "DEBIT" && !cs.debit_allowed) throw new AppError("VERIFICATION_REQUIRED");
     await checkLimits(c, ctx, b.kind, b.amount);
-    const vc = b.voucher_id ? await lockVoucher(c, cs.wallet_id, b.voucher_id, b.amount) : null;
-    const lines = b.items ? await priceOrder(c, ctx.storeId, b.items, vc ? vc.gross : b.amount) : null;
+    const { lines, vc } = b.kind === "DEBIT" ? await priceWithVoucher(c, ctx.storeId, cs.wallet_id, b.items, b.voucher_id, b.amount) : { lines: null, vc: null };
     const w = await c.query("SELECT balance FROM wallets WHERE id=$1", [cs.wallet_id]);
     const before = w.rows[0].balance;
     const after = b.kind === "DEBIT" ? before - b.amount : before + b.amount;
@@ -60898,8 +60924,7 @@ async function commitTx(ctx, actor, idemKey, body2) {
         if (req.status !== "pending" || new Date(req.expires_at) < /* @__PURE__ */ new Date()) throw new AppError("REQUEST_NOT_PENDING");
         if (req.amount !== b.amount) throw new AppError("VALIDATION", "S\u1ED1 ti\u1EC1n kh\xF4ng kh\u1EDBp y\xEAu c\u1EA7u n\u1EA1p c\u1EE7a kh\xE1ch.");
       }
-      const vc = b.voucher_id ? await lockVoucher(c, cs.wallet_id, b.voucher_id, b.amount) : null;
-      const lines = b.items ? await priceOrder(c, ctx.storeId, b.items, vc ? vc.gross : b.amount) : null;
+      const { lines, vc } = b.kind === "DEBIT" ? await priceWithVoucher(c, ctx.storeId, cs.wallet_id, b.items, b.voucher_id, b.amount) : { lines: null, vc: null };
       const topupBefore = b.kind === "TOPUP" ? await totalTopup(c, cs.wallet_id) : 0;
       const txId = await postTransaction(c, {
         storeId: ctx.storeId,
@@ -61540,6 +61565,12 @@ async function updateSettings(ctx, actor, body2) {
     debit_max: "debit_max" in body2 ? lim(body2.debit_max) : s.settings.debit_max,
     bonus_percent: "bonus_percent" in body2 ? pct(body2.bonus_percent) : s.settings.bonus_percent,
     bonus_min_topup: "bonus_min_topup" in body2 ? lim(body2.bonus_min_topup) : s.settings.bonus_min_topup,
+    bonus_until: "bonus_until" in body2 ? (() => {
+      const v = typeof body2.bonus_until === "string" ? body2.bonus_until.trim() : "";
+      if (!v) return null;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(Date.parse(v))) throw new AppError("VALIDATION", "Ng\xE0y k\u1EBFt th\xFAc \u01B0u \u0111\xE3i kh\xF4ng h\u1EE3p l\u1EC7.");
+      return v;
+    })() : s.settings.bonus_until ?? null,
     self_pay_enabled: "self_pay_enabled" in body2 ? body2.self_pay_enabled === true || body2.self_pay_enabled === "true" : s.settings.self_pay_enabled,
     self_pay_max: "self_pay_max" in body2 ? lim(body2.self_pay_max) : s.settings.self_pay_max,
     topup_presets: "topup_presets" in body2 ? presets(body2.topup_presets) : s.settings.topup_presets,
