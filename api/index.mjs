@@ -60147,7 +60147,7 @@ async function missionProgress(c, storeId, s, walletId) {
   const x = r.rows[0];
   const done = await c.query("SELECT mission_key, period FROM mission_completions WHERE wallet_id=$1", [walletId]);
   const has = (k, p) => done.rows.some((d) => d.mission_key === k && d.period === p);
-  return missionsOf(s).filter((m) => m.enabled).map((m) => {
+  return missionsOf(s).filter((m) => m.enabled && (m.key !== "combo_month" || s.menu_enabled)).map((m) => {
     const period = m.key === "first_purchase" ? "once" : m.key === "visits_week" ? per.week : per.month;
     const progress = m.key === "first_purchase" ? Math.min(1, x.all_count) : m.key === "visits_week" ? x.week_count : m.key === "spend_month" ? Number(x.month_spend) : x.month_combo;
     const target = m.key === "first_purchase" ? 1 : m.target;
@@ -60275,7 +60275,8 @@ function registerAuthRoutes(app, ctx) {
       topup_min: store.settings.topup_min,
       topup_presets: presetsOf(store.settings),
       tiers: tiersOf(store.settings),
-      missions: missionsOf(store.settings).filter((m) => m.enabled).map((m) => ({ key: m.key, reward: m.reward, ...missionText(m) })),
+      menu_enabled: !!store.settings.menu_enabled,
+      missions: missionsOf(store.settings).filter((m) => m.enabled && (m.key !== "combo_month" || store.settings.menu_enabled)).map((m) => ({ key: m.key, reward: m.reward, ...missionText(m) })),
       google: !!googleEnabled(ctx),
       google_mode: googleEnabled(ctx) || null,
       otp_provider: ctx.otp.name,
@@ -60503,7 +60504,7 @@ async function getMe(ctx, actor, csrf, authMethod = "otp") {
     roles,
     active_role: actor.role,
     permissions: actor.role === "customer" ? [] : permissions,
-    store: { name: store.name, support_phone: store.settings.support_phone, bonus_percent: activeBonusPercent(store.settings), bonus_until: store.settings.bonus_until ?? null, side_categories: sideCategoriesOf(store.settings), bonus_min_topup: store.settings.bonus_min_topup, self_pay_enabled: store.settings.self_pay_enabled, self_pay_max: store.settings.self_pay_max ?? store.settings.debit_max, topup_min: store.settings.topup_min, topup_max: store.settings.topup_max, topup_presets: presetsOf(store.settings), tiers: tiersOf(store.settings), bank_transfer: !!bankOf(store.settings) },
+    store: { name: store.name, support_phone: store.settings.support_phone, bonus_percent: activeBonusPercent(store.settings), bonus_until: store.settings.bonus_until ?? null, side_categories: sideCategoriesOf(store.settings), menu_enabled: !!store.settings.menu_enabled, bonus_min_topup: store.settings.bonus_min_topup, self_pay_enabled: store.settings.self_pay_enabled, self_pay_max: store.settings.self_pay_max ?? store.settings.debit_max, topup_min: store.settings.topup_min, topup_max: store.settings.topup_max, topup_presets: presetsOf(store.settings), tiers: tiersOf(store.settings), bank_transfer: !!bankOf(store.settings) },
     csrf_token: csrf
   };
 }
@@ -61573,6 +61574,7 @@ async function updateSettings(ctx, actor, body2) {
     })() : s.settings.bonus_until ?? null,
     self_pay_enabled: "self_pay_enabled" in body2 ? body2.self_pay_enabled === true || body2.self_pay_enabled === "true" : s.settings.self_pay_enabled,
     self_pay_max: "self_pay_max" in body2 ? lim(body2.self_pay_max) : s.settings.self_pay_max,
+    menu_enabled: "menu_enabled" in body2 ? body2.menu_enabled === true : s.settings.menu_enabled ?? false,
     topup_presets: "topup_presets" in body2 ? presets(body2.topup_presets) : s.settings.topup_presets,
     ..."bank_bin" in body2 || "bank_account" in body2 ? validateBank(body2) : { bank_bin: s.settings.bank_bin ?? null, bank_account: s.settings.bank_account ?? null, bank_holder: s.settings.bank_holder ?? null },
     tiers: "tiers" in body2 ? validateTiers(body2.tiers) : s.settings.tiers,
@@ -61887,9 +61889,11 @@ async function buildApp(cfg, opts = {}) {
   registerPosRoutes(app, ctx);
   registerAdminRoutes(app, ctx);
   registerPasswordRoutes(app, ctx);
-  app.get("/api/health", async () => {
+  app.get("/api/health", async (req) => {
+    const t0 = performance.now();
     await db.query("SELECT 1");
-    return { ok: true };
+    const ms = Math.round(performance.now() - t0);
+    return req.query.db === "1" ? { ok: true, db_ms: ms, region: process.env.VERCEL_REGION || null } : { ok: true };
   });
   if (cfg.env !== "production" && ctx.otp instanceof DevConsoleOtp) {
     const otp = ctx.otp;
