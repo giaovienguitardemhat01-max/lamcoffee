@@ -60061,12 +60061,13 @@ function validateTiers(v) {
   return ts;
 }
 var DEFAULT_MISSIONS = [
-  { key: "first_purchase", enabled: true, reward: 1e4, reward_type: "voucher", min_order: 5e4, valid_days: 7 },
-  { key: "visits_week", enabled: true, target: 5, reward: 2e4, reward_type: "voucher", min_order: 8e4, valid_days: 7 },
-  { key: "spend_month", enabled: true, target: 1e6, reward: 5e4, reward_type: "voucher", min_order: 15e4, valid_days: 14 },
-  { key: "combo_month", enabled: true, target: 3, min_items: 2, reward: 25e3, reward_type: "side", percent: 50, min_order: 0, valid_days: 7 }
+  // Chuỗi ngày check-in (mỗi ngày có thanh toán bằng thẻ = 1 ngày): mốc càng xa thưởng càng lớn.
+  { key: "streak_5", enabled: true, target: 5, reward: 1e4, reward_type: "voucher", min_order: 4e4, valid_days: 7 },
+  { key: "streak_10", enabled: true, target: 10, reward: 2e4, reward_type: "voucher", min_order: 6e4, valid_days: 7 },
+  { key: "streak_15", enabled: true, target: 15, reward: 3e4, reward_type: "voucher", min_order: 8e4, valid_days: 10 },
+  { key: "streak_30", enabled: true, target: 30, reward: 6e4, reward_type: "voucher", min_order: 1e5, valid_days: 14 }
 ];
-var KEYS = ["first_purchase", "visits_week", "spend_month", "combo_month"];
+var KEYS = ["streak_5", "streak_10", "streak_15", "streak_30"];
 var missionsOf = (s) => {
   const cur = Array.isArray(s.missions) ? s.missions : [];
   return DEFAULT_MISSIONS.map((d) => ({ ...d, ...cur.find((m) => m.key === d.key) || {} }));
@@ -60081,16 +60082,7 @@ function missionText(m) {
   return { ...missionTitle(m), reward_text: rewardText(m) };
 }
 function missionTitle(m) {
-  switch (m.key) {
-    case "first_purchase":
-      return { title: "Ly \u0111\u1EA7u ti\xEAn b\u1EB1ng th\u1EBB", desc: "Thanh to\xE1n l\u1EA7n \u0111\u1EA7u b\u1EB1ng th\u1EBB LAM", period: "M\u1ED9t l\u1EA7n" };
-    case "visits_week":
-      return { title: `Gh\xE9 qu\xE1n ${m.target} l\u1EA7n trong tu\u1EA7n`, desc: `Thanh to\xE1n b\u1EB1ng th\u1EBB ${m.target} l\u1EA7n trong m\u1ED9t tu\u1EA7n (th\u1EE9 Hai \u2013 Ch\u1EE7 nh\u1EADt)`, period: "M\u1ED7i tu\u1EA7n" };
-    case "spend_month":
-      return { title: `Chi ti\xEAu ${fmt(m.target)} \u0111 trong th\xE1ng`, desc: `T\u1ED5ng thanh to\xE1n b\u1EB1ng th\u1EBB trong th\xE1ng \u0111\u1EA1t ${fmt(m.target)} \u0111`, period: "M\u1ED7i th\xE1ng" };
-    case "combo_month":
-      return { title: `${m.target} \u0111\u01A1n t\u1EEB ${m.min_items} m\xF3n trong th\xE1ng`, desc: `G\u1ECDi t\u1EEB ${m.min_items} m\xF3n tr\u1EDF l\xEAn trong m\u1ED9t l\u1EA7n thanh to\xE1n, ${m.target} l\u1EA7n trong th\xE1ng`, period: "M\u1ED7i th\xE1ng" };
-  }
+  return { title: `Chu\u1ED7i ${m.target} ng\xE0y check-in`, desc: `Thanh to\xE1n b\u1EB1ng th\u1EBB ${m.target} ng\xE0y li\xEAn ti\u1EBFp (m\u1ED7i ng\xE0y \xEDt nh\u1EA5t 1 l\u1EA7n)`, period: "M\u1ED7i chu\u1ED7i" };
 }
 function validateMissions(v) {
   if (!Array.isArray(v)) throw new AppError("VALIDATION", "C\u1EA5u h\xECnh nhi\u1EC7m v\u1EE5 kh\xF4ng h\u1EE3p l\u1EC7.");
@@ -60113,46 +60105,38 @@ function validateMissions(v) {
       m.valid_days = int(x.valid_days ?? d.valid_days, 1, 365, "S\u1ED1 ng\xE0y h\u1EA1n d\xF9ng voucher (1 \u2013 365)");
       if (m.min_order && m.min_order <= m.reward) throw new AppError("VALIDATION", "\u0110\u01A1n t\u1ED1i thi\u1EC3u ph\u1EA3i l\u1EDBn h\u01A1n gi\xE1 tr\u1ECB voucher.");
     }
-    if (key === "visits_week") m.target = int(x.target ?? d.target, 2, 50, "S\u1ED1 l\u1EA7n gh\xE9 trong tu\u1EA7n");
-    if (key === "spend_month") m.target = int(x.target ?? d.target, 1e4, 1e8, "M\u1EE9c chi ti\xEAu trong th\xE1ng");
-    if (key === "combo_month") {
-      m.target = int(x.target ?? d.target, 1, 50, "S\u1ED1 \u0111\u01A1n trong th\xE1ng");
-      m.min_items = int(x.min_items ?? d.min_items, 2, 20, "S\u1ED1 m\xF3n m\u1ED7i \u0111\u01A1n");
-    }
+    m.target = int(x.target ?? d.target, 1, 90, "S\u1ED1 ng\xE0y c\u1EE7a chu\u1ED7i (1 \u2013 90)");
     return m;
   });
 }
-async function periods(c, storeId) {
+function computeStreak(dates, today) {
+  const day = (s) => Math.round(Date.parse(s + "T00:00:00Z") / 864e5);
+  const t = day(today);
+  if (!dates.length || t - day(dates[0]) > 1) return { days: 0, start: null, today: false };
+  let n = 1, start = dates[0];
+  for (let i = 1; i < dates.length && day(dates[i - 1]) - day(dates[i]) === 1; i++) {
+    n++;
+    start = dates[i];
+  }
+  return { days: n, start, today: day(dates[0]) === t };
+}
+async function walletStreak(c, storeId, walletId) {
   const r = await c.query(
-    `SELECT to_char(now() AT TIME ZONE s.timezone, 'IYYY-"W"IW') AS week, to_char(now() AT TIME ZONE s.timezone, 'YYYY-MM') AS month,
-            (date_trunc('week', now() AT TIME ZONE s.timezone) AT TIME ZONE s.timezone) AS week_start,
-            (date_trunc('month', now() AT TIME ZONE s.timezone) AT TIME ZONE s.timezone) AS month_start
-     FROM stores s WHERE s.id=$1`,
-    [storeId]
+    `SELECT DISTINCT to_char((t.created_at AT TIME ZONE s.timezone)::date, 'YYYY-MM-DD') AS d, to_char((now() AT TIME ZONE s.timezone)::date, 'YYYY-MM-DD') AS today
+     FROM stores s LEFT JOIN transactions t ON t.store_id=s.id AND t.wallet_id=$2 AND t.kind='DEBIT' AND t.created_at > now() - interval '120 days'
+       AND NOT EXISTS (SELECT 1 FROM transactions r WHERE r.original_tx_id=t.id AND r.kind='REFUND')
+     WHERE s.id=$1 ORDER BY d DESC NULLS LAST`,
+    [storeId, walletId]
   );
-  return r.rows[0];
+  const today = r.rows[0]?.today;
+  return computeStreak(r.rows.map((x) => x.d).filter(Boolean), today);
 }
 async function missionProgress(c, storeId, s, walletId) {
-  const per = await periods(c, storeId);
-  const r = await c.query(
-    `SELECT count(*)::int AS all_count,
-            count(*) FILTER (WHERE t.created_at >= $2)::int AS week_count,
-            COALESCE(sum(t.amount) FILTER (WHERE t.created_at >= $3),0)::bigint AS month_spend,
-            count(*) FILTER (WHERE t.created_at >= $3 AND t.items IS NOT NULL
-              AND (SELECT COALESCE(sum((li->>'qty')::int),0) FROM jsonb_array_elements(t.items) li) >= $4)::int AS month_combo
-     FROM transactions t WHERE t.wallet_id=$1 AND t.kind='DEBIT'
-       AND NOT EXISTS (SELECT 1 FROM transactions r WHERE r.original_tx_id=t.id AND r.kind='REFUND')`,
-    [walletId, per.week_start, per.month_start, missionsOf(s).find((m) => m.key === "combo_month").min_items || 2]
-  );
-  const x = r.rows[0];
+  const streak = await walletStreak(c, storeId, walletId);
   const done = await c.query("SELECT mission_key, period FROM mission_completions WHERE wallet_id=$1", [walletId]);
   const has = (k, p) => done.rows.some((d) => d.mission_key === k && d.period === p);
-  return missionsOf(s).filter((m) => m.enabled && (m.key !== "combo_month" || s.menu_enabled)).map((m) => {
-    const period = m.key === "first_purchase" ? "once" : m.key === "visits_week" ? per.week : per.month;
-    const progress = m.key === "first_purchase" ? Math.min(1, x.all_count) : m.key === "visits_week" ? x.week_count : m.key === "spend_month" ? Number(x.month_spend) : x.month_combo;
-    const target = m.key === "first_purchase" ? 1 : m.target;
-    return { ...m, ...missionText(m), period_key: period, progress: Math.min(progress, target), target, done: has(m.key, period) };
-  });
+  const period = "streak:" + (streak.start || "none");
+  return missionsOf(s).filter((m) => m.enabled).map((m) => ({ ...m, ...missionText(m), period_key: period, progress: Math.min(streak.days, m.target), target: m.target, done: !!streak.start && has(m.key, period) }));
 }
 async function awardMissions(c, p) {
   const { settings } = await getStore(c, p.storeId);
@@ -60187,7 +60171,7 @@ async function awardMissions(c, p) {
       );
       await c.query("INSERT INTO mission_completions(wallet_id, mission_key, period, voucher_id, reward) VALUES ($1,$2,$3,$4,$5)", [p.walletId, m.key, m.period_key, v.rows[0].id, m.reward]);
     }
-    out.push({ key: m.key, title: m.title, amount: m.reward });
+    out.push({ key: m.key, title: m.title ?? "", amount: m.reward });
   }
   return out;
 }
@@ -60198,7 +60182,8 @@ async function myLoyalty(ctx, actor) {
   const tier = await walletTier(ctx.db, settings, w.rows[0].id);
   const missions = await missionProgress(ctx.db, ctx.storeId, settings, w.rows[0].id);
   const earned = await ctx.db.query("SELECT COALESCE(sum(reward),0)::bigint AS n, count(*)::int AS c FROM mission_completions WHERE wallet_id=$1", [w.rows[0].id]);
-  return { tier, tiers: tiersOf(settings), bonus_percent: activeBonusPercent(settings), bonus_until: settings.bonus_until ?? null, missions, rewards_total: Number(earned.rows[0].n), rewards_count: earned.rows[0].c, vouchers: await walletVouchers(ctx.db, w.rows[0].id, true) };
+  const streak = await walletStreak(ctx.db, ctx.storeId, w.rows[0].id);
+  return { streak, tier, tiers: tiersOf(settings), bonus_percent: activeBonusPercent(settings), bonus_until: settings.bonus_until ?? null, missions, rewards_total: Number(earned.rows[0].n), rewards_count: earned.rows[0].c, vouchers: await walletVouchers(ctx.db, w.rows[0].id, true) };
 }
 var V_COLS = "id, title, value, min_order, expires_at, status, used_at, created_at, kind, percent";
 async function walletVouchers(c, walletId, all = false) {
@@ -60276,7 +60261,7 @@ function registerAuthRoutes(app, ctx) {
       topup_presets: presetsOf(store.settings),
       tiers: tiersOf(store.settings),
       menu_enabled: !!store.settings.menu_enabled,
-      missions: missionsOf(store.settings).filter((m) => m.enabled && (m.key !== "combo_month" || store.settings.menu_enabled)).map((m) => ({ key: m.key, reward: m.reward, ...missionText(m) })),
+      missions: missionsOf(store.settings).filter((m) => m.enabled).map((m) => ({ key: m.key, reward: m.reward, ...missionText(m) })),
       google: !!googleEnabled(ctx),
       google_mode: googleEnabled(ctx) || null,
       otp_provider: ctx.otp.name,
