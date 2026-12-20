@@ -14,7 +14,7 @@
       "destination": "/api/index.mjs"
     },
     {
-      "source": "/((?!css/|js/|icons/|fonts/|sw\\.js|manifest\\.webmanifest|offline\\.html|public/).*)",
+      "source": "/((?!css/|js/|icons/|fonts/|\\.well-known/|sw\\.js|manifest\\.webmanifest|offline\\.html|public/).*)",
       "destination": "/index.html"
     }
   ],
@@ -77,6 +77,19 @@
         {
           "key": "Cache-Control",
           "value": "public, max-age=604800"
+        }
+      ]
+    },
+    {
+      "source": "/.well-known/assetlinks.json",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600"
         }
       ]
     }
