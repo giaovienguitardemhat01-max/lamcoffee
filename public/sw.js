@@ -1,7 +1,7 @@
 // Service worker LAM COFFEE: chỉ cache vỏ giao diện tĩnh.
 // KHÔNG cache /api (số dư, giao dịch, PII), KHÔNG xếp hàng thanh toán offline.
-const VERSION = 'lam-DS4M2KQY';
-const SHELL = ['/offline.html', '/css/app-XYBNUXQ3.css', '/icons/icon.svg', '/manifest.webmanifest'];
+const VERSION = 'lam-PXUUUHFK';
+const SHELL = ['/offline.html', '/css/app-BBXZ6ZZK.css', '/icons/icon.svg', '/manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

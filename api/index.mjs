@@ -60013,9 +60013,9 @@ async function runIdempotent(db, actorUserId, key, hash, commit) {
 // src/server/services/loyalty.ts
 var DEFAULT_TIERS = [
   { name: "Th\xE0nh vi\xEAn", min_topup: 0, extra_percent: 0 },
-  { name: "B\u1EA1c", min_topup: 3e6, extra_percent: 2 },
-  { name: "V\xE0ng", min_topup: 1e7, extra_percent: 3 },
-  { name: "Kim c\u01B0\u01A1ng", min_topup: 3e7, extra_percent: 5 }
+  { name: "B\u1EA1c", min_topup: 2e6, extra_percent: 2 },
+  { name: "V\xE0ng", min_topup: 5e6, extra_percent: 3 },
+  { name: "Kim c\u01B0\u01A1ng", min_topup: 1e7, extra_percent: 5 }
 ];
 var tiersOf = (s) => Array.isArray(s.tiers) && s.tiers.length ? s.tiers : DEFAULT_TIERS;
 function tierFor(s, totalTopup2) {
