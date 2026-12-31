@@ -61550,14 +61550,15 @@ async function createCashier(ctx, actor, body2) {
   const name = typeof body2.display_name === "string" ? body2.display_name.trim().replace(/\s+/g, " ") : "";
   if (!name || name.length > 60) throw new AppError("VALIDATION", "Nh\u1EADp t\xEAn thu ng\xE2n (t\u1ED1i \u0111a 60 k\xFD t\u1EF1).");
   const phone = normalizePhone(body2.phone);
-  const perms = body2.permissions === void 0 ? DEFAULT_STAFF_PERMISSIONS : cleanPerms(body2.permissions);
+  const asOwner = body2.role === "owner";
+  const perms = asOwner ? [] : body2.permissions === void 0 ? DEFAULT_STAFF_PERMISSIONS : cleanPerms(body2.permissions);
   return withTx(ctx.db, async (c) => {
     const ex = await c.query(`SELECT user_id FROM auth_identities WHERE provider='phone' AND subject=$1`, [phone]);
     let uid, created = false;
     if (ex.rows[0]) {
       uid = ex.rows[0].user_id;
       const m = await c.query("SELECT role FROM store_memberships WHERE store_id=$1 AND user_id=$2", [ctx.storeId, uid]);
-      if (m.rows[0]?.role === "owner") throw new AppError("VALIDATION", "S\u1ED1 \u0111i\u1EC7n tho\u1EA1i n\xE0y l\xE0 c\u1EE7a ch\u1EE7 c\u1EEDa h\xE0ng.");
+      if (m.rows[0]?.role === "owner") throw new AppError("VALIDATION", "S\u1ED1 \u0111i\u1EC7n tho\u1EA1i n\xE0y \u0111\xE3 l\xE0 t\xE0i kho\u1EA3n qu\u1EA3n tr\u1ECB.");
     } else {
       const u = await c.query("INSERT INTO users(display_name, onboarded_at, must_change_password) VALUES ($1, now(), true) RETURNING id", [name]);
       uid = u.rows[0].id;
@@ -61566,13 +61567,13 @@ async function createCashier(ctx, actor, body2) {
       await ensureWallet(c, uid, ctx.storeId);
     }
     await c.query(
-      `INSERT INTO store_memberships(store_id, user_id, role, permissions) VALUES ($1,$2,'staff',$3)
-       ON CONFLICT (store_id, user_id) DO UPDATE SET permissions=EXCLUDED.permissions, status='active', updated_at=now()`,
-      [ctx.storeId, uid, perms]
+      `INSERT INTO store_memberships(store_id, user_id, role, permissions) VALUES ($1,$2,$4,$3)
+       ON CONFLICT (store_id, user_id) DO UPDATE SET role=EXCLUDED.role, permissions=EXCLUDED.permissions, status='active', updated_at=now()`,
+      [ctx.storeId, uid, perms, asOwner ? "owner" : "staff"]
     );
     await c.query(`UPDATE staff_invitations SET status='cancelled' WHERE store_id=$1 AND provider='phone' AND identity_value=$2 AND status='pending'`, [ctx.storeId, phone]);
-    await audit(c, { storeId: ctx.storeId, actorUserId: actor.userId, action: created ? "staff.created" : "staff.granted", targetType: "user", targetId: uid, requestId: actor.requestId, metadata: { permissions: perms } });
-    return { status: created ? "created" : "granted", phone_masked: maskPhone(phone) };
+    await audit(c, { storeId: ctx.storeId, actorUserId: actor.userId, action: asOwner ? "owner.created" : created ? "staff.created" : "staff.granted", targetType: "user", targetId: uid, requestId: actor.requestId, metadata: { permissions: perms } });
+    return { status: created ? "created" : "granted", role: asOwner ? "owner" : "staff", phone_masked: maskPhone(phone) };
   });
 }
 async function cancelInvitation(ctx, actor, id) {
